@@ -92,6 +92,7 @@ Each skill declares its status in frontmatter. A skill earns `battle-tested` onl
 | [hitl](skills/comms/hitl) | 🟡 | 0.10.0 | Present decisions only the user can make, with facts, options, and recommendations |
 | [idea-wizard-simple](skills/planning/idea-wizard-simple) | 🟡 | 0.10.0 | Generate, evaluate, and implement project improvement ideas |
 | [joint-design-review](skills/web/joint-design-review) | ⚪ | 0.2.1 | Review a product area, track findings, and verify improvements with screenshots |
+| [nei](skills/comms/nei) | 🟡 | 0.10.0 | Call out a vague item and have it restated with the context needed to decide |
 | [planning-workflow-with-handoff](skills/planning/planning-workflow-with-handoff) | 🟡 | 0.10.0 | Draft a plan and prepare a self-contained prompt for an independent model |
 | [premortem-general](skills/planning/premortem-general) | 🟡 | 0.10.0 | Assume a plan failed and identify the likely causes and early warning signs |
 | [premortem-spec](skills/planning/premortem-spec) | 🟡 | 0.10.0 | Revise a plan around its likely failure modes |
