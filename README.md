@@ -86,7 +86,7 @@ Each skill declares its status in frontmatter. A skill earns `battle-tested` onl
 | [deep-project-primer](skills/engineering/deep-project-primer) | 🟡 | 0.10.0 | Read project instructions and understand the code and architecture |
 | [deploy-and-verify](skills/engineering/deploy-and-verify) | 🟡 | 0.10.0 | Deploy an app and verify desktop and mobile behavior |
 | [draft-plan](skills/planning/draft-plan) | 🟡 | 0.10.0 | Draft a fallback plan when jsm skills are unavailable; otherwise use `planning-workflow` |
-| [flywheel-conductor-jsm](skills/engineering/flywheel-conductor-jsm) | 🟡 | 0.10.0 | Conduct an NTM swarm using jsm skills and the requested pane configuration |
+| [flywheel-conductor-jsm](skills/engineering/flywheel-conductor-jsm) | 🟡 | 0.11.0 | Conduct an NTM swarm using jsm skills and the requested pane configuration |
 | [fresh-eyes-review](skills/engineering/fresh-eyes-review) | 🟡 | 0.11.0 | Check over everything again with fresh eyes for mistakes, oversights, and bugs |
 | [handoff-context-maxxed](skills/comms/handoff-context-maxxed) | 🟡 | 0.10.0 | Prepare a next-session prompt that preserves the work and ideas |
 | [hitl](skills/comms/hitl) | 🟡 | 0.10.0 | Present decisions only the user can make, with facts, options, and recommendations |
