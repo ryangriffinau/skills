@@ -72,13 +72,6 @@
       "bodySha256": "c7d3d7673660bee919fe1475f9a6a42a2218455daf7972ac8d10969e6a2c196c"
     },
     {
-      "name": "p-planning-workflow-with-handoff",
-      "skill": "planning-workflow-with-handoff",
-      "from": "prompts/p-planning-workflow-with-handoff.md",
-      "to": "skills/planning/planning-workflow-with-handoff/SKILL.md",
-      "bodySha256": "5d5374ebbc14c4308ce4ab32d21450b68d049fd3cd32f36dfe3a9b44666edde2"
-    },
-    {
       "name": "p-premortem-general",
       "skill": "premortem-general",
       "from": "prompts/p-premortem-general.md",
@@ -105,13 +98,6 @@
       "from": "prompts/p-smart-accretive-improvement.md",
       "to": "skills/planning/smart-accretive-improvement/SKILL.md",
       "bodySha256": "335c0e30aaa83d5a71b7eb3168b73b12de4ed2a32ea947f49b235125656914d3"
-    },
-    {
-      "name": "p-synthesize-plans",
-      "skill": "synthesize-plans",
-      "from": "prompts/p-synthesize-plans.md",
-      "to": "skills/planning/synthesize-plans/SKILL.md",
-      "bodySha256": "2dc096c3fb3ba1159742e7e37e6b8c4fba95057bafa6833b439b9263ff1b3037"
     },
     {
       "name": "p-tangible-progress",

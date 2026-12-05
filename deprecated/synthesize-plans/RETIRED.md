@@ -9,6 +9,22 @@ tags: [planning, prompts]
 updated: 2026-11-25
 ---
 
+# synthesize-plans
+
+> Retired on 2026-12-06. Do not install. It is kept for history. The original prompt follows below the line.
+
+## Why it was retired
+
+The owner retired it as redundant. It was a fallback for runtimes without Jeffrey's jsm skills, and jsm's `planning-workflow` is installed. Its merge prompt is the same as the "Multi-Model Blend" prompt in `planning-workflow`, except that this copy says "multiple competing LLMs" where jsm's says "3 competing LLMs". This copy also asked the user to confirm the strongest model before it started. `planning-workflow` names GPT Pro with Extended Reasoning as the final arbiter.
+
+## Use instead
+
+Use `planning-workflow`, step 3 "Multi-model blending", with the "Multi-Model Blend" prompt in its `references/PROMPTS.md`.
+
+To remove an installed copy, run `npx skills remove synthesize-plans -g`.
+
+---
+
 Use this fallback only when Jeffrey's jsm skills are not installed or usable.
 Check the installed skill files, especially `planning-workflow`, rather than
 only checking for the `jsm` executable. If those skills are available, use
