@@ -1,10 +1,10 @@
 ---
 name: commit-whole-diff
 status: drafting
-version: 0.3.0
+version: 0.3.1
 tags: [git, commits]
-updated: 2026-06-16
-description: Split the entire current git working tree diff into multiple atomic Conventional Commits when the user explicitly wants all outstanding changes committed, including work outside the current session.
+updated: 2026-12-06
+description: Commit every uncommitted change in the repo, including work from other sessions, as atomic Conventional Commits. Use only when the user asks to commit the whole diff or all outstanding changes. To commit only this session's work, use commit.
 ---
 
 # Commit Whole Diff

@@ -1,10 +1,10 @@
 ---
 name: commit
 status: drafting
-version: 0.3.0
+version: 0.3.1
 tags: [git, commits]
-updated: 2026-06-16
-description: Create Conventional Commit git commits for only the work completed in the current session. Use when the user asks to commit your changes, but not the repo's whole outstanding diff, and you need to keep unrelated pre-existing work out of the commit.
+updated: 2026-12-06
+description: Commit only this session's changes as atomic Conventional Commits, leaving other uncommitted work alone. Use when the user asks you to commit your changes. To commit every outstanding change, use commit-whole-diff.
 ---
 
 # Commit

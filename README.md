@@ -79,8 +79,8 @@ Each skill declares its status in frontmatter. A skill earns `battle-tested` onl
 | [add-prompt](skills/meta/add-prompt) | ⚪ | 0.8.0 | Save prompts as portable skills with verbatim bodies, publish them, and verify installation |
 | [close-the-gaps](skills/engineering/close-the-gaps) | 🟡 | 0.10.0 | Close the most useful gaps identified by a reality check |
 | [codebase-benchmark](skills/engineering/codebase-benchmark) | ⚪ | 0.2.0 | Produce a whole-codebase scorecard with evidence and trends across reviews |
-| [commit](skills/git/commit) | ⚪ | 0.3.0 | Create conventional commits scoped to current-session work |
-| [commit-whole-diff](skills/git/commit-whole-diff) | ⚪ | 0.3.0 | Split the full working-tree diff into atomic conventional commits |
+| [commit](skills/git/commit) | ⚪ | 0.3.1 | Commit only this session's changes as atomic Conventional Commits, leaving other uncommitted work alone |
+| [commit-whole-diff](skills/git/commit-whole-diff) | ⚪ | 0.3.1 | Commit every uncommitted change, including other sessions' work, as atomic Conventional Commits |
 | [convex-prod-query](skills/engineering/convex-prod-query) | ⚪ | 0.3.1 | Read production Convex data with a query-only tool and its installer |
 | [copy-deslopifier](skills/comms/copy-deslopifier) | 🟡 | 0.10.0 | Remove common AI writing patterns while preserving the intended voice |
 | [deep-project-primer](skills/engineering/deep-project-primer) | 🟡 | 0.10.0 | Read project instructions and understand the code and architecture |
