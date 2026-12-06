@@ -9,6 +9,22 @@ tags: [planning, prompts]
 updated: 2026-11-25
 ---
 
+# draft-plan
+
+> Retired on 2026-12-06. Do not install. It is kept for history. The original prompt follows below the line.
+
+## Why it was retired
+
+The owner retired it as stale. It was a fallback for runtimes without Jeffrey's jsm skills, and jsm's `planning-workflow` is installed.
+
+## Use instead
+
+Use `planning-workflow` from the jsm skills.
+
+To remove an installed copy, run `npx skills remove draft-plan -g`.
+
+---
+
 Use this fallback only when Jeffrey's jsm skills are not installed or usable.
 Check the installed skill files, especially `planning-workflow`, rather than
 only checking for the `jsm` executable. If those skills are available, use

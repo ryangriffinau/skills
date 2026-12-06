@@ -30,13 +30,6 @@
       "bodySha256": "334e880d22d3fdf847aff10aa405106b82b9c2f7ab1646794280149d23f9e327"
     },
     {
-      "name": "p-draft-plan",
-      "skill": "draft-plan",
-      "from": "prompts/p-draft-plan.md",
-      "to": "skills/planning/draft-plan/SKILL.md",
-      "bodySha256": "cf217b7c28defb3f5a6949fa21955eba410e158edddfabe925254b47bb37b519"
-    },
-    {
       "name": "p-flywheel-conductor-jsm",
       "skill": "flywheel-conductor-jsm",
       "from": "prompts/p-flywheel-conductor-jsm.md",

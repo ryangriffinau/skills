@@ -19,6 +19,7 @@ Active workflows must not depend on this archive.
 | `synthesize-plans` (formerly `p-synthesize-plans`) | 2026-12-06 | jsm's `planning-workflow` (step 3, "Multi-Model Blend" prompt) | Redundant: it was a fallback for runtimes without jsm, and its prompt matches jsm's blend prompt. |
 | `reality-check` (formerly `p-reality-check`) | 2026-12-06 | jsm's `reality-check-for-project`, or `reality-check-biggest-flaws` | Retired at the owner's request. It was a fallback for runtimes without jsm. |
 | `tangible-progress` (formerly `p-tangible-progress`) | 2026-12-06 | jsm's `just-say-no-to-process-porn-and-ceremony` | Retired at the owner's request. |
+| `draft-plan` (formerly `p-draft-plan`) | 2026-12-06 | jsm's `planning-workflow` | Stale: it was a fallback for runtimes without jsm, and jsm is installed. |
 
 | `prompts/p-plan-to-beads` | 2026-09-28 | `skills/beads-workflow` (`/beads-workflow`) | Plans are encoded with the beads-workflow skill, which carries the dependency, self-containment, and polish rules; the prompt was never the path actually run. |
 
@@ -34,5 +35,5 @@ migrate its profile without losing review history.
 The root `prompts/` directory was retired on 2026-11-16. All 18 active prompts
 moved into native packages under `skills/`; their names and bodies were preserved.
 See [migrations.json](../migrations.json) for every replacement that is still
-active. Four of those 18 were retired on 2026-12-06 and are listed in the table
+active. Five of those 18 were retired on 2026-12-06 and are listed in the table
 above. Git retains the original files. No second active command collection is maintained.

@@ -51,7 +51,7 @@ The proposed `rskills` manager remains [planned](docs/specs/skills-distribution/
 
 ## Invocation and migrated prompts
 
-All active workflows now live under `skills/<category>/<name>/SKILL.md`. The 18 former files under `prompts/` were migrated with their bodies preserved. On 2026-11-25 the `p-` prefix was removed from every prompt skill, and `p-idea-wizard` became `idea-wizard-simple` to avoid a clash with jsm's `idea-wizard`. [migrations.json](migrations.json) records each legacy name and path, the current skill name and package path, and the body hash at migration time, for the 14 that are still active. `planning-workflow-with-handoff`, `synthesize-plans`, `reality-check` and `tangible-progress` were retired on 2026-12-06 and are listed in the [retirement index](deprecated/README.md).
+All active workflows now live under `skills/<category>/<name>/SKILL.md`. The 18 former files under `prompts/` were migrated with their bodies preserved. On 2026-11-25 the `p-` prefix was removed from every prompt skill, and `p-idea-wizard` became `idea-wizard-simple` to avoid a clash with jsm's `idea-wizard`. [migrations.json](migrations.json) records each legacy name and path, the current skill name and package path, and the body hash at migration time, for the 13 that are still active. `planning-workflow-with-handoff`, `synthesize-plans`, `reality-check`, `tangible-progress` and `draft-plan` were retired on 2026-12-06 and are listed in the [retirement index](deprecated/README.md).
 
 The old `prompts/` folder is retired. Do not create flat command files, forwarding wrappers, or another copy of a migrated workflow. Native packages replace the old command-directory bridges.
 
@@ -85,7 +85,6 @@ Each skill declares its status in frontmatter. A skill earns `battle-tested` onl
 | [copy-deslopifier](skills/comms/copy-deslopifier) | 🟡 | 0.10.0 | Remove common AI writing patterns while preserving the intended voice |
 | [deep-project-primer](skills/engineering/deep-project-primer) | 🟡 | 0.10.0 | Read project instructions and understand the code and architecture |
 | [deploy-and-verify](skills/engineering/deploy-and-verify) | 🟡 | 0.10.0 | Deploy an app and verify desktop and mobile behavior |
-| [draft-plan](skills/planning/draft-plan) | 🟡 | 0.10.0 | Draft a fallback plan when jsm skills are unavailable; otherwise use `planning-workflow` |
 | [flywheel-conductor-jsm](skills/engineering/flywheel-conductor-jsm) | 🟡 | 0.11.0 | Conduct an NTM swarm using jsm skills and the requested pane configuration |
 | [fresh-eyes-review](skills/engineering/fresh-eyes-review) | 🟡 | 0.11.0 | Check over everything again with fresh eyes for mistakes, oversights, and bugs |
 | [handoff-context-maxxed](skills/comms/handoff-context-maxxed) | 🟡 | 0.10.0 | Prepare a next-session prompt that preserves the work and ideas |
@@ -114,7 +113,7 @@ See the [retirement and rename index](deprecated/README.md) for older names. Arc
 
 - Vercel Labs maintains the [`skills`](https://github.com/vercel-labs/skills) CLI used to install and update this collection.
 - Matt Pocock's skills influenced the approach to writing focused agent skills. His collection is installed separately.
-- Jeffrey Emanuel created the [Agent Flywheel](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup) and [Jeffrey's Prompts](https://jeffreysprompts.com/). `draft-plan`, `fresh-eyes-review`, `idea-wizard-simple`, and `premortem-spec` derive from his prompts. The archived `synthesize-plans`, `reality-check`, `p-plan-to-beads` and `p-agent-swarm-launcher` also came from that work. Current flywheel workflows use his maintained jsm skills.
+- Jeffrey Emanuel created the [Agent Flywheel](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup) and [Jeffrey's Prompts](https://jeffreysprompts.com/). `fresh-eyes-review`, `idea-wizard-simple`, and `premortem-spec` derive from his prompts. The archived `draft-plan`, `synthesize-plans`, `reality-check`, `p-plan-to-beads` and `p-agent-swarm-launcher` also came from that work. Current flywheel workflows use his maintained jsm skills.
 - Andrej Karpathy's LLM Council inspired `review-council`. Its peer-review flow and decision ledger were added here.
 
 Everything not attributed above is original. Third-party skill packages remain outside this repository.
