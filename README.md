@@ -51,7 +51,7 @@ The proposed `rskills` manager remains [planned](docs/specs/skills-distribution/
 
 ## Invocation and migrated prompts
 
-All active workflows now live under `skills/<category>/<name>/SKILL.md`. The 18 former files under `prompts/` were migrated with their bodies preserved. On 2026-11-25 the `p-` prefix was removed from every prompt skill, and `p-idea-wizard` became `idea-wizard-simple` to avoid a clash with jsm's `idea-wizard`. [migrations.json](migrations.json) records each legacy name and path, the current skill name and package path, and the body hash at migration time, for the 16 that are still active. `planning-workflow-with-handoff` and `synthesize-plans` were retired on 2026-12-06 and are listed in the [retirement index](deprecated/README.md).
+All active workflows now live under `skills/<category>/<name>/SKILL.md`. The 18 former files under `prompts/` were migrated with their bodies preserved. On 2026-11-25 the `p-` prefix was removed from every prompt skill, and `p-idea-wizard` became `idea-wizard-simple` to avoid a clash with jsm's `idea-wizard`. [migrations.json](migrations.json) records each legacy name and path, the current skill name and package path, and the body hash at migration time, for the 14 that are still active. `planning-workflow-with-handoff`, `synthesize-plans`, `reality-check` and `tangible-progress` were retired on 2026-12-06 and are listed in the [retirement index](deprecated/README.md).
 
 The old `prompts/` folder is retired. Do not create flat command files, forwarding wrappers, or another copy of a migrated workflow. Native packages replace the old command-directory bridges.
 
@@ -95,14 +95,12 @@ Each skill declares its status in frontmatter. A skill earns `battle-tested` onl
 | [nei](skills/comms/nei) | 🟡 | 0.10.0 | Call out a vague item and have it restated with the context needed to decide |
 | [premortem-general](skills/planning/premortem-general) | 🟡 | 0.10.0 | Assume a plan failed and identify the likely causes and early warning signs |
 | [premortem-spec](skills/planning/premortem-spec) | 🟡 | 0.10.0 | Revise a plan around its likely failure modes |
-| [reality-check](skills/engineering/reality-check) | 🟡 | 0.10.0 | Assess completion when jsm skills are unavailable; otherwise use `planning-workflow` |
 | [reality-check-biggest-flaws](skills/engineering/reality-check-biggest-flaws) | 🟡 | 0.10.0 | Run a project reality check and identify the largest flaws and fixes |
 | [review-council](skills/decision/review-council) | 🟡 | 0.9.0 | Compare advisor judgments through peer review and a final recommendation |
 | [setup-agent-rate-window-ticks](skills/meta/setup-agent-rate-window-ticks) | 🟡 | 0.11.0 | Schedule quick calls on each provider's cloud so usage windows start at set times |
 | [smart-accretive-improvement](skills/planning/smart-accretive-improvement) | 🟡 | 0.10.0 | Identify the single most useful addition to the current work |
 | [smarter-beads-wizard](skills/planning/smarter-beads-wizard) | 🟡 | 0.10.0 | Review and improve beads using idea-wizard and beads-workflow |
 | [stale-work-audit](skills/engineering/stale-work-audit) | ⚪ | 0.1.0 | Compare old sessions, branches, PRs, and trackers against current evidence |
-| [tangible-progress](skills/engineering/tangible-progress) | 🟡 | 0.10.0 | Keep a session or swarm focused on working software and honest evidence |
 | [teach-me-nugget](skills/meta/teach-me-nugget) | ⚪ | 0.1.0 | Explain a concept from current work with concrete examples and usable heuristics |
 | [unsummarizable](skills/comms/unsummarizable) | 🟡 | 0.10.0 | Tighten writing while preserving each useful idea |
 | [website-porter](skills/web/website-porter) | 🟡 | 0.9.0 | Port an existing website while preserving SEO, appearance, and cutover safety |
@@ -116,7 +114,7 @@ See the [retirement and rename index](deprecated/README.md) for older names. Arc
 
 - Vercel Labs maintains the [`skills`](https://github.com/vercel-labs/skills) CLI used to install and update this collection.
 - Matt Pocock's skills influenced the approach to writing focused agent skills. His collection is installed separately.
-- Jeffrey Emanuel created the [Agent Flywheel](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup) and [Jeffrey's Prompts](https://jeffreysprompts.com/). `draft-plan`, `reality-check`, `fresh-eyes-review`, `idea-wizard-simple`, and `premortem-spec` derive from his prompts. The archived `synthesize-plans`, `p-plan-to-beads` and `p-agent-swarm-launcher` also came from that work. Current flywheel workflows use his maintained jsm skills.
+- Jeffrey Emanuel created the [Agent Flywheel](https://github.com/Dicklesworthstone/agentic_coding_flywheel_setup) and [Jeffrey's Prompts](https://jeffreysprompts.com/). `draft-plan`, `fresh-eyes-review`, `idea-wizard-simple`, and `premortem-spec` derive from his prompts. The archived `synthesize-plans`, `reality-check`, `p-plan-to-beads` and `p-agent-swarm-launcher` also came from that work. Current flywheel workflows use his maintained jsm skills.
 - Andrej Karpathy's LLM Council inspired `review-council`. Its peer-review flow and decision ledger were added here.
 
 Everything not attributed above is original. Third-party skill packages remain outside this repository.

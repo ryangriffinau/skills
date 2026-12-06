@@ -7,6 +7,22 @@ tags: [engineering, prompts]
 updated: 2026-11-25
 ---
 
+# tangible-progress
+
+> Retired on 2026-12-06. Do not install. It is kept for history. The original prompt follows below the line.
+
+## Why it was retired
+
+The owner retired it.
+
+## Use instead
+
+Use jsm's `just-say-no-to-process-porn-and-ceremony`. `flywheel-conductor-jsm` already applies it on every tick.
+
+To remove an installed copy, run `npx skills remove tangible-progress -g`.
+
+---
+
 ## Tangible Progress, Anti-Ceremony, and Honest Credit
 
 The purpose of this project is working, deployable software delivered accretively in the shortest time compatible with correctness, performance, reliability, and innovation. Process exists to serve that outcome; it must never become the product.

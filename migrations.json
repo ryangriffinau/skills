@@ -86,25 +86,11 @@
       "bodySha256": "0c69a2ce184d2d0af6c8247e7a81def622184d6c5715bb8b240d602b64997525"
     },
     {
-      "name": "p-reality-check",
-      "skill": "reality-check",
-      "from": "prompts/p-reality-check.md",
-      "to": "skills/engineering/reality-check/SKILL.md",
-      "bodySha256": "51cb8087bbf4296eaad6339a52eb2d87c41394e89b44e6b979a634a78723175d"
-    },
-    {
       "name": "p-smart-accretive-improvement",
       "skill": "smart-accretive-improvement",
       "from": "prompts/p-smart-accretive-improvement.md",
       "to": "skills/planning/smart-accretive-improvement/SKILL.md",
       "bodySha256": "335c0e30aaa83d5a71b7eb3168b73b12de4ed2a32ea947f49b235125656914d3"
-    },
-    {
-      "name": "p-tangible-progress",
-      "skill": "tangible-progress",
-      "from": "prompts/p-tangible-progress.md",
-      "to": "skills/engineering/tangible-progress/SKILL.md",
-      "bodySha256": "548b6068eb1d1f58209bd044c89f13b2d421338b059f78a30a062b6c520efd6b"
     },
     {
       "name": "p-unsummarizable",
