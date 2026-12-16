@@ -141,8 +141,9 @@ def live_claude(procs, sessions_dir=None):
 def parse_tmux(clients_text, panes_text):
     """({client tty: session}, [{session, pane, tty, cwd, title, worker}]).
 
-    ntm titles each swarm worker pane <session>__<type>_<number>, for example
-    skills__cc_1. Every other pane is a user pane; the conductor is one of them.
+    ntm titles each pane of a swarm <session>__<type>_<number>. Type "user" is
+    the pane the swarm was started from, so it holds the conductor. Each other
+    type (cc, cod, ...) is a swarm worker. A pane without such a title is not one.
     """
     clients = {}
     for row in clients_text.splitlines():
@@ -154,7 +155,7 @@ def parse_tmux(clients_text, panes_text):
         cell = row.split("\t", 4)
         if len(cell) < 5:
             continue
-        worker = re.match(re.escape(cell[0]) + r"__[A-Za-z]+_\d+", cell[4]) is not None
+        worker = re.match(re.escape(cell[0]) + r"__(?!user_)[A-Za-z]+_\d+", cell[4]) is not None
         panes.append({"session": cell[0], "pane": cell[1], "tty": cell[2].replace("/dev/", ""),
                       "cwd": cell[3], "title": cell[4], "worker": worker})
     return clients, panes

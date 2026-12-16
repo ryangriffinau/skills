@@ -1,9 +1,13 @@
 """Tests for rwm that need no terminal, no tmux and no Claude install."""
+import contextlib
+import io
 import json
 import os
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 
@@ -63,7 +67,7 @@ def live_fixture():
         pane("t4", "", 4, "p5", "ttys005")]}
     clients, tmux_panes = agents.parse_tmux(
         "/dev/ttys004\tskills\n",
-        "skills\t0.0\t/dev/ttys010\t/repo\t\u2733 conductor\n"
+        "skills\t0.0\t/dev/ttys010\t/repo\tskills__user_0\n"
         "skills\t1.0\t/dev/ttys011\t/repo\tskills__cc_1\n"
         "hidden\t0.0\t/dev/ttys020\t/x\tzsh\n")
     claude = [run(A, "one", 300, "ttys001"), run(B, "conductor", 700, "ttys010"),
@@ -160,8 +164,9 @@ class Processes(unittest.TestCase):
 
     def test_tmux_worker_titles(self):
         _, panes = agents.parse_tmux("", "s\t0.0\t/dev/ttys1\t/r\tclaude\ns\t1.0\t/dev/ttys2\t/r\ts__cod_2\n"
-                                         "s\t1.1\t/dev/ttys3\t/r\tother__cc_1\n")
-        self.assertEqual([p["worker"] for p in panes], [False, True, False])
+                                         "s\t1.1\t/dev/ttys3\t/r\tother__cc_1\n"
+                                         "s\t0.0\t/dev/ttys4\t/r\ts__user_0\ns\t1.2\t/dev/ttys5\t/r\ts__cc_1_opus\n")
+        self.assertEqual([p["worker"] for p in panes], [False, True, False, False, True])
 
 
 class Transcripts(unittest.TestCase):
@@ -253,6 +258,65 @@ class LiveState(unittest.TestCase):
         tabs = rwm.parse_workspace(rwm.format_workspace(tabs[:3]))
         rows = rwm.plan_open(tabs, live, FakeSaved([]))
         self.assertEqual([row["state"] for row in rows], ["running"] * 4)
+
+
+class SavedWorkspaces(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        for target, name, value in ((rwm, "HOME_DIR", self.tmp.name), (rwm, "gather", live_fixture),
+                                    (rwm.Saved, "folder", lambda self, session_id: "/repo")):
+            patch = mock.patch.object(target, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def rwm(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            rwm.main(list(args))
+        return out.getvalue()
+
+    def edit(self, text):
+        path = rwm.workspace_path("main")
+        with open(path, "w") as handle:
+            handle.write(text)
+        saved = time.mktime((2026, 12, 3, 9, 5, 0, 0, 0, -1))
+        os.utime(path, (saved, saved))
+
+    def test_save_keeps_dated_versions_that_open_can_read(self):
+        self.rwm("save")
+        self.edit("first:\ncd ~\n")
+        self.assertIn("rwm open main-2026-12-03a", self.rwm("save"))
+        self.edit("second:\ncd ~\n")
+        self.assertIn("rwm open main-2026-12-03b", self.rwm("save"))
+        self.assertIn("no change", self.rwm("save"))
+        self.assertEqual(rwm.read_workspace("main-2026-12-03a"), "first:\ncd ~\n")
+        with self.assertRaisesRegex(SystemExit, "Saved: main"):
+            rwm.read_workspace("nope")
+
+    def test_list(self):
+        self.assertIn("no saved workspace", self.rwm("list"))
+        self.rwm("save")
+        self.edit("first:\ncd ~\n")
+        self.rwm("save")
+        self.rwm("save", "client")
+        text = self.rwm("list")
+        self.assertIn("client", text)
+        self.assertIn("dash, util, swarm, w", text)
+        self.assertNotIn("main-2026-12-03a", text)
+        self.assertIn("Earlier versions: 1.", text)
+        self.assertRegex(self.rwm("list", "--all"), r"main-2026-12-03a +2026-12-03 09:05 +1 +1 +first")
+        self.assertEqual([item["earlier"] for item in rwm.list_workspaces()], [False, False, True])
+
+    def test_list_shows_a_file_it_cannot_read(self):
+        self.edit("a:\n\nb:\ncd ~\n")
+        self.assertIn("cannot read: tab 'a' has no pane lines", self.rwm("list"))
+
+    def test_status_names_the_conductor_and_counts_workers(self):
+        text = self.rwm("status")
+        self.assertIn("skills (1 swarm workers)", text)
+        self.assertRegex(text, r"    claude +conductor +idle")
+        self.assertNotIn("worker ", text)
 
 
 class Open(unittest.TestCase):

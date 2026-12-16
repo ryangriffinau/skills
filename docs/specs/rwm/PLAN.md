@@ -48,8 +48,8 @@ Linux.
   repository was moved.
 - `claude attach <id>` opens a background session and `claude stop <id>` stops
   one.
-- ntm titles each swarm worker pane `<session>__<type>_<number>`. Every other
-  pane is a user pane. The conductor is a user pane.
+- ntm titles each pane of a swarm `<session>__<type>_<number>`. Type `user` is
+  the pane the swarm was started from: the conductor. Other types are workers.
 
 ## Design
 
@@ -95,13 +95,15 @@ cd ~ && htop
   resolves the name to one session ID, types the ID, and adds `cd <folder>`
   when the line has none. A name that matches no session, or more than one, is
   reported and not launched.
-- `save` copies the previous file to `~/.config/rwm/history/` before it writes,
+- `save` copies the previous file to `~/.config/rwm/history/`, named for the day
+  it was saved (`main-2026-12-16a`), before it writes,
   and replaces the file in one step. It never deletes a file.
 
 ### Commands
 
 | Command | What it does |
 |---|---|
+| `rwm list [--all] [--json]` | Show the saved workspaces. `--all` adds earlier versions, which `open` takes by name |
 | `rwm save [name] [--dry-run]` | Write the live layout to the workspace file (default `main`) |
 | `rwm open [name \| file \| -] [--dry-run] [--new-window] [--no-wait]` | Compare the workspace with what is open, start what is missing, print the result for each pane. `-` reads a workspace from standard input |
 | `rwm status [--json]` | Show live tabs, panes and the session in each pane |
@@ -196,6 +198,14 @@ Changed during the build:
 - The first tmux line used a bare `-t =name` target. zsh expanded it and the
   line did nothing. The target is now quoted.
 
+Changed in 0.2.0, after the first day of use:
+
+- The conductor was left out of saved ntm sessions. ntm titles that pane
+  `<session>__user_<number>`, and the worker rule matched it. Type `user` is now
+  excluded, and the test fixture uses the titles of a real swarm.
+- Added `rwm list`, earlier versions by name, and aligned text output with no
+  full IDs. `--json` has the full values.
+
 Open unknowns: what `claude -r <id>` does when that session is live in another
 process (rwm avoids this case); `status` values other than `idle` and `busy`.
 
@@ -215,6 +225,8 @@ process (rwm avoids this case); `status` values other than `idle` and `busy`.
    for a missing session made the session with 2 panes.
 5. Live resume of one real saved session in a new tab, confirmed live.
 
+6. Live, read-only: `rwm save --dry-run` with two real ntm swarms open. Each tmux
+   line has the conductor and no worker.
+
 Not tested on a live system: a `codex resume` line, a session that runs as a
-background job, and a real ntm swarm (the worker title rule was checked against
-the ntm binary and a pane with that title).
+background job, and making an ntm session again after a restart.

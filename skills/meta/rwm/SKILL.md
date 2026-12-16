@@ -1,7 +1,7 @@
 ---
 name: rwm
 status: drafting
-version: 0.1.0
+version: 0.2.0
 tags: [terminal, ghostty, claude-code, tmux, sessions]
 updated: 2026-12-16
 description: >-
@@ -21,13 +21,14 @@ Run it from this skill's folder with `python3 scripts/rwm.py <command>` (Python 
 
 | Command | Result |
 |---|---|
-| `rwm status` | The open tabs, their panes, and the session in each pane |
+| `rwm list` | The saved workspaces: name, time, tabs. `--all` adds the earlier versions |
 | `rwm save [name]` | Writes the open layout to `~/.config/rwm/<name>.txt`. The default name is `main` |
-| `rwm open [name]` | Opens the tabs and panes of a workspace that are not open |
+| `rwm open [name]` | Opens the tabs and panes of a workspace that are not open. The default name is `main` |
 | `rwm open -` | Does the same for workspace text on standard input |
-| `rwm sessions [words]` | Searches saved Claude Code sessions by name, folder or ID, newest first |
+| `rwm status` | What is open now: the tabs, their panes, and the session in each pane |
+| `rwm sessions [words]` | Searches saved Claude Code sessions by name, folder or ID, newest first. One match also prints its resume line |
 
-Add `--dry-run` to `save` or `open` to see the result and change nothing. Add `--json` to `status` or `sessions`.
+Add `--dry-run` to `save` or `open` to see the result and change nothing. Add `--json` to `list`, `status` or `sessions` for full IDs, names and paths; the text output shortens them.
 
 ## Save the layout
 
@@ -35,7 +36,7 @@ Add `--dry-run` to `save` or `open` to see the result and change nothing. Add `-
 2. Tell the user each warning. A tab with no name is saved with no name line, and `open` then names it after the folder of its first pane.
 3. Read the file once after the first save. A plain program is saved from the process list, so quotes in its arguments are lost. Correct those lines in the file.
 
-The previous file is copied to `~/.config/rwm/history/` before each change.
+A second save with the same name replaces the workspace. The one before it is kept in `~/.config/rwm/history/`, named for the day it was saved: `rwm open main-2026-12-16a` opens it.
 
 ## Open a saved workspace
 
@@ -102,7 +103,7 @@ cd ~ && htop
 
 ## tmux and ntm
 
-For a pane that shows a tmux session, `save` writes one tmux line. ntm swarm worker panes (title `<session>__<type>_<number>`) are left out. The conductor and each other pane that runs a Claude session are kept. After a restart the line makes the tmux session again with those panes only, and the conductor starts a new swarm when the user asks.
+For a pane that shows a tmux session, `save` writes one tmux line. ntm swarm worker panes (title `<session>__<type>_<number>`, for example `site__cc_1`) are left out. The conductor (`<session>__user_<number>`) and each other pane that runs a Claude session are kept. After a restart the line makes the tmux session again with those panes only, and the conductor starts a new swarm when the user asks.
 
 ## Limits
 

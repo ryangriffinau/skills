@@ -96,7 +96,7 @@ Each skill declares its status in frontmatter. A skill earns `battle-tested` onl
 | [premortem-spec](skills/planning/premortem-spec) | 🟡 | 0.10.0 | Revise a plan around its likely failure modes |
 | [reality-check-biggest-flaws](skills/engineering/reality-check-biggest-flaws) | 🟡 | 0.10.0 | Run a project reality check and identify the largest flaws and fixes |
 | [review-council](skills/decision/review-council) | 🟡 | 0.9.0 | Compare advisor judgments through peer review and a final recommendation |
-| [rwm](skills/meta/rwm) | ⚪ | 0.1.0 | Save and reopen Ghostty tabs, panes and the agent sessions in them |
+| [rwm](skills/meta/rwm) | ⚪ | 0.2.0 | Save and reopen Ghostty tabs, panes and the agent sessions in them |
 | [setup-agent-rate-window-ticks](skills/meta/setup-agent-rate-window-ticks) | 🟡 | 0.11.0 | Schedule quick calls on each provider's cloud so usage windows start at set times |
 | [smart-accretive-improvement](skills/planning/smart-accretive-improvement) | 🟡 | 0.10.0 | Identify the single most useful addition to the current work |
 | [smarter-beads-wizard](skills/planning/smarter-beads-wizard) | 🟡 | 0.10.0 | Review and improve beads using idea-wizard and beads-workflow |

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """rwm: save and open terminal workspaces (tabs, panes and the sessions in them).
 
+    rwm list [--all] [--json]
     rwm save [name] [--dry-run]
     rwm open [name | file | -] [--dry-run] [--new-window] [--no-wait]
     rwm status [--json]
@@ -13,11 +14,14 @@ open_tab, add_panes and focus functions.
 from __future__ import annotations
 
 import argparse
+import datetime
 import fcntl
+import glob
 import json
 import os
 import re
 import shutil
+import string
 import sys
 import time
 
@@ -73,7 +77,7 @@ def format_workspace(tabs):
         rows = [tab["name"] + ":"] if tab["name"] else []
         for pane in tab["panes"]:
             if pane.get("note"):
-                rows.append("# " + pane["note"])
+                rows.append("# " + " ".join(pane["note"].split()))
             rows.append(pane["line"])
         blocks.append("\n".join(rows))
     return "\n\n".join(blocks) + "\n"
@@ -242,9 +246,94 @@ def workspace_path(name):
     return os.path.join(HOME_DIR, name + ".txt")
 
 
+def history_path(name):
+    return os.path.join(HOME_DIR, "history", name + ".txt")
+
+
+def next_version(path):
+    """A free history path for a workspace file, named for the day the file was
+    saved: main-2026-12-16a, then main-2026-12-16b."""
+    name = os.path.splitext(os.path.basename(path))[0]
+    day = time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(path)))
+    letters = string.ascii_lowercase
+    for end in list(letters) + [a + b for a in letters for b in letters]:
+        kept = history_path("%s-%s%s" % (name, day, end))
+        if not os.path.exists(kept):
+            return kept
+    raise RuntimeError("no free version name for %s on %s" % (name, day))
+
+
 def read_text(path):
     with open(path, encoding="utf-8") as handle:
         return handle.read()
+
+
+# ---------- text output ----------
+
+def short(text, size=48):
+    text = " ".join(text.split())
+    return text if len(text) <= size else text[:size - 1].rstrip() + "…"
+
+
+def when(stamp):
+    """A time as "today 17:41", "yesterday 09:10" or "2026-12-03 17:41"."""
+    then, now = time.localtime(stamp), time.localtime()
+    days = datetime.date(*now[:3]).toordinal() - datetime.date(*then[:3]).toordinal()
+    day = {0: "today", 1: "yesterday"}.get(days) or time.strftime("%Y-%m-%d", then)
+    return day + time.strftime(" %H:%M", then)
+
+
+def place(path):
+    """The last part of a folder path, with the home folder as ~."""
+    return "~" if path == agents.HOME else os.path.basename(path.rstrip("/")) or path
+
+
+def table(rows):
+    """Print rows of cells in aligned columns. A row that is a string is a heading."""
+    cells = [row for row in rows if not isinstance(row, str)]
+    widths = [max(len(cell) for cell in column) for column in zip(*cells)]
+    for row in rows:
+        print(row if isinstance(row, str) else
+              "  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip())
+
+
+def list_workspaces():
+    """Saved workspaces, newest first, then their earlier versions, newest first."""
+    found = []
+    for earlier, pattern in ((False, os.path.join(HOME_DIR, "*.txt")), (True, history_path("*"))):
+        for path in glob.glob(pattern):
+            item = {"name": os.path.basename(path)[:-4], "saved": os.path.getmtime(path), "path": path,
+                    "earlier": earlier, "tabs": [], "panes": 0, "error": ""}
+            try:
+                tabs = parse_workspace(read_text(path))
+                item["tabs"] = [tab_title(tab) for tab in tabs]
+                item["panes"] = sum(len(tab["panes"]) for tab in tabs)
+            except (OSError, ValueError) as error:
+                item["error"] = str(error)
+            found.append(item)
+    return sorted(found, key=lambda item: (item["earlier"], -item["saved"]))
+
+
+def cmd_list(args):
+    found = list_workspaces()
+    earlier = sum(item["earlier"] for item in found)
+    if args.json:
+        json.dump(found, sys.stdout, indent=2)
+        print()
+        return 0
+    if not found:
+        print("no saved workspace. Save the open tabs: rwm save [name]")
+        return 0
+    rows = [("NAME", "SAVED", "TABS", "PANES", "TAB NAMES")]
+    for item in found:
+        if args.all or not item["earlier"]:
+            rows.append((item["name"], when(item["saved"]), str(len(item["tabs"])), str(item["panes"]),
+                         "cannot read: " + item["error"] if item["error"] else short(", ".join(item["tabs"]), 80)))
+    table(rows)
+    print("\nOpen one: rwm open <name>")
+    if earlier and not args.all:
+        print("Earlier versions: %d. See them: rwm list --all" % earlier)
+    return 0
 
 
 def cmd_save(args):
@@ -264,16 +353,16 @@ def cmd_save(args):
         print("no change: " + path)
         return 0
     if old is not None:
-        history = os.path.join(HOME_DIR, "history")
-        os.makedirs(history, exist_ok=True)
-        kept = os.path.join(history, "%s-%s.txt" % (
-            os.path.basename(path)[:-4], time.strftime("%Y%m%d-%H%M%S")))
+        kept = next_version(path)
+        os.makedirs(os.path.dirname(kept), exist_ok=True)
         shutil.copy2(path, kept)
-        print("previous version kept: " + kept)
     with open(path + ".tmp", "w", encoding="utf-8") as handle:
         handle.write(text)
     os.replace(path + ".tmp", path)
     print("saved %d tabs, %d panes: %s" % (len(tabs), sum(len(t["panes"]) for t in tabs), path))
+    print("open it again: rwm open" + ("" if args.name == "main" else " " + agents.quote(args.name)))
+    if old is not None:
+        print("the version before it: rwm open " + agents.quote(os.path.basename(kept)[:-4]))
     return 0
 
 
@@ -404,17 +493,18 @@ def confirm(rows, seconds):
 
 
 def report(rows):
-    tab = None
+    tab, lines = None, []
     for row in rows:
         if row["tab"] != tab:
             tab = row["tab"]
-            print(tab or "(tab with no name)")
-        print("  %-11s %s%s" % (row["state"], row["note"] or row["line"],
-                                "  [%s]" % row["detail"] if row["detail"] else ""))
+            lines.append(tab or "(tab with no name)")
+        here = row["state"] == "running" and row["detail"].endswith("tab " + row["tab"])
+        lines.append(("  " + row["state"], short(row["note"] or row["line"]), "" if here else row["detail"]))
+    table(lines)
     count = {}
     for row in rows:
         count[row["state"]] = count.get(row["state"], 0) + 1
-    print(", ".join("%d %s" % (n, state) for state, n in sorted(count.items())))
+    print("\n" + ", ".join("%d %s" % (n, state) for state, n in sorted(count.items())))
 
 
 def read_workspace(name):
@@ -422,7 +512,10 @@ def read_workspace(name):
         return sys.stdin.read()
     path = workspace_path(name)
     if not os.path.exists(path):
-        sys.exit("rwm: no workspace file %s. Run: rwm save %s" % (path, name))
+        path = history_path(name)
+    if not os.path.exists(path):
+        names = ", ".join(item["name"] for item in list_workspaces() if not item["earlier"])
+        sys.exit("rwm: no workspace has the name %r. Saved: %s" % (name, names or "none"))
     return read_text(path)
 
 
@@ -458,37 +551,40 @@ def cmd_status(args):
                   sys.stdout, indent=2)
         print()
         return 0
-    def claude_row(run, indent, place):
-        print("%sclaude  %-36s %-5s %s  %s" % (indent, run["name"] or "(no name)", run["status"],
-                                               run["id"], place))
+    rows = []
 
-    def tmux_rows(name, note):
+    def claude_row(run, where, indent="  "):
+        rows.append((indent + "claude", short(run["name"] or "(no name)"), run["status"], where))
+
+    def tmux_rows(name, state):
         panes = live["tmux"].get(name, {}).get("panes", [])
-        print("  tmux    %s (%d panes, %d swarm workers%s)" % (
-            name, len(panes), sum(p["worker"] for p in panes), note))
+        workers = sum(pane["worker"] for pane in panes)
+        rows.append(("  tmux", name + (" (%d swarm workers)" % workers if workers else ""), state,
+                     place(panes[0]["cwd"]) if panes else ""))
         for pane in panes:
             if not pane["worker"] and pane["tty"] in live["claude_tty"]:
-                claude_row(live["claude_tty"][pane["tty"]], "    ", agents.shpath(pane["cwd"]))
+                claude_row(live["claude_tty"][pane["tty"]], place(pane["cwd"]), "    ")
 
     for tab in live["tabs"]:
-        print(tab["label"])
+        rows.append(tab["label"])
         for pane in tab["panes"]:
             what = pane["what"]
             if what["kind"] == "claude":
-                claude_row(what["run"], "  ", agents.shpath(what["run"]["cwd"]))
+                claude_row(what["run"], place(what["run"]["cwd"]))
             elif what["kind"] == "tmux":
                 tmux_rows(what["session"], "")
             else:
-                print("  %-7s %s  %s" % ("program" if what["command"] else "shell",
-                                         what["command"], agents.shpath(pane["cwd"])))
+                rows.append(("  program" if what["command"] else "  shell", short(what["command"]), "",
+                             place(pane["cwd"])))
     away = [run for runs in live["claude"].values() for run in runs if run["where"][0] == "elsewhere"]
     hidden = [name for name, session in live["tmux"].items() if not session["shown"]]
     if away or hidden:
-        print("not in a terminal pane")
+        rows.append("not in a terminal pane")
     for run in away:
-        claude_row(run, "  ", "%s, pid %d" % (run["kind"] or "process", run["pid"]))
+        claude_row(run, "%s, pid %d" % (run["kind"] or "process", run["pid"]))
     for name in hidden:
-        tmux_rows(name, ", detached")
+        tmux_rows(name, "detached")
+    table(rows)
     return 0
 
 
@@ -497,11 +593,12 @@ def cmd_sessions(args):
     words = [word.lower() for word in args.words]
     found = []
     for item in Saved().all():
-        text = " ".join([item["name"], item["id"], item["folder"]]).lower()
+        run = live.get(item["id"])
+        name = item["name"] or (run["name"] if run else "")
+        text = " ".join([name, item["id"], item["folder"]]).lower()
         if all(word in text for word in words):
-            run = live.get(item["id"])
             flags = run["flags"] if run else agents.DEFAULT_FLAGS + ["--chrome"] * item["chrome"]
-            found.append({"id": item["id"], "name": item["name"], "folder": item["folder"],
+            found.append({"id": item["id"], "name": name, "folder": item["folder"], "mtime": item["mtime"],
                           "last_used": time.strftime("%Y-%m-%d %H:%M", time.localtime(item["mtime"])),
                           "live": "%s %s" % (run["kind"], run["status"]) if run else "",
                           "line": agents.resume_line(item["id"], item["folder"], flags)})
@@ -511,17 +608,23 @@ def cmd_sessions(args):
         json.dump(found, sys.stdout, indent=2)
         print()
         return 0
-    for item in found:
-        print("%s  %-4s %s" % (item["last_used"], "live" if item["live"] else "", item["name"] or "(no name)"))
-        print("    " + item["line"])
     if not found:
         print("no saved session matches: " + " ".join(args.words))
+        return 0
+    table([("LAST USED", "", "NAME", "FOLDER", "ID")] + [
+        (when(item["mtime"]), "live" if item["live"] else "", short(item["name"] or "(no name)"),
+         place(item["folder"]), item["id"][:8]) for item in found])
+    print("\n" + (found[0]["line"] if len(found) == 1 else "Get the resume line for one: rwm sessions <id>"))
     return 0
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="rwm", description="Save and open terminal workspaces.")
     commands = parser.add_subparsers(dest="command", required=True)
+    lister = commands.add_parser("list", help="show the saved workspaces")
+    lister.add_argument("--all", action="store_true", help="show earlier versions too")
+    lister.add_argument("--json", action="store_true")
+    lister.set_defaults(run=cmd_list)
     save = commands.add_parser("save", help="write the open tabs and sessions to a workspace file")
     save.add_argument("name", nargs="?", default="main")
     save.add_argument("--dry-run", action="store_true", help="print the workspace; write nothing")
