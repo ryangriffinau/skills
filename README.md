@@ -90,6 +90,7 @@ Each skill declares its status in frontmatter. A skill earns `battle-tested` onl
 | [handoff-context-maxxed](skills/comms/handoff-context-maxxed) | 🟡 | 0.10.0 | Prepare a next-session prompt that preserves the work and ideas |
 | [hitl](skills/comms/hitl) | 🟡 | 0.10.0 | Present decisions only the user can make, with facts, options, and recommendations |
 | [idea-wizard-simple](skills/planning/idea-wizard-simple) | 🟡 | 0.10.0 | Generate, evaluate, and implement project improvement ideas |
+| [issue-follow-up](skills/comms/issue-follow-up) | ⚪ | 0.1.0 | Check where issues handed to other people stand, what remains, and who has the next step |
 | [joint-design-review](skills/web/joint-design-review) | ⚪ | 0.2.1 | Review a product area, track findings, and verify improvements with screenshots |
 | [nei](skills/comms/nei) | 🟡 | 0.10.0 | Call out a vague item and have it restated with the context needed to decide |
 | [premortem-general](skills/planning/premortem-general) | 🟡 | 0.10.0 | Assume a plan failed and identify the likely causes and early warning signs |
