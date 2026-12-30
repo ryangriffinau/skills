@@ -1,9 +1,9 @@
 ---
 name: rwm
 status: drafting
-version: 0.2.0
+version: 0.2.1
 tags: [terminal, ghostty, claude-code, tmux, sessions]
-updated: 2026-12-16
+updated: 2026-12-30
 description: >-
   Save and reopen a terminal workspace with rwm (Ryan Workspace Manager): named
   Ghostty tabs, split panes, and the Claude Code session, tmux or ntm session,
@@ -108,6 +108,7 @@ For a pane that shows a tmux session, `save` writes one tmux line. ntm swarm wor
 ## Limits
 
 - macOS and Ghostty only. `scripts/ghostty.py` is the one file that knows Ghostty. Another terminal needs a file with the same `snapshot`, `open_tab`, `add_panes` and `focus` functions.
+- Two Ghostty apps can run at one time, for example when an agent starts a second one from the binary. `save`, `status` and `--dry-run` always read the Ghostty that rwm runs in (the oldest one when rwm runs outside Ghostty or inside tmux). `open` stops with a message when it cannot reach that same app. Then tell the user which other Ghostty app runs, and ask them to close it. Do not close it yourself.
 - Codex and agy panes are saved as plain commands. `codex resume <id>` comes back only when the ID is in the command line of the pane.
 - Pane sizes and window positions are not saved.
 - Not tested on a live system: a `codex resume` line, and a session that runs as a background job.

@@ -122,13 +122,48 @@ class Layout(unittest.TestCase):
         self.assertEqual(ghostty.add_ops(3, 1), [(1, "down")])
 
     def test_snapshot_parse(self):
-        fs = ghostty.FS
-        text = fs.join(["F", "w1", "p1"]) + "\n" + fs.join(
-            ["P", "w1", "t1", "2", "dash", "p1", "/dev/ttys001", "/Users/x"]) + "\n"
-        snap = ghostty.parse_snapshot(text)
+        snap = ghostty.parse_snapshot(json.dumps({"front_window": "w1", "focused": "p1", "panes": [pane(
+            "t1", "dash", 2, "p1", "/dev/ttys001")]}))
         self.assertEqual(snap["focused"], "p1")
         self.assertEqual(snap["panes"][0]["tty"], "ttys001")
         self.assertEqual(snap["panes"][0]["tab_index"], 2)
+        with self.assertRaisesRegex(RuntimeError, "cannot read the Ghostty snapshot"):
+            ghostty.parse_snapshot("")
+
+    def test_two_ghostty_apps(self):
+        apps, parents = ghostty.parse_apps(
+            "  900     1 Tue Dec 22 16:33:55 2026     /Applications/Ghostty.app/Contents/MacOS/ghostty --title=dev -e /tmp/x.zsh\n"
+            "  100     1 Wed Dec 16 12:43:01 2026     /Applications/Ghostty.app/Contents/MacOS/ghostty\n"
+            "  110   100 Wed Dec 16 12:43:02 2026     /usr/bin/login -flp me /bin/zsh\n"
+            "  120   110 Wed Dec 16 12:43:03 2026     -zsh\n"
+            "  910   900 Tue Dec 22 16:33:56 2026     /usr/bin/login -flp me /tmp/x.zsh\n"
+            "  500     1 Wed Dec 16 12:00:00 2026     tmux new-session -s work\n"
+            "  510   500 Wed Dec 16 12:00:01 2026     grep ghostty\n")
+        self.assertEqual([app["pid"] for app in apps], [100, 900])  # oldest first
+        self.assertEqual(ghostty.choose_app(apps, parents, 120), 100)
+        self.assertEqual(ghostty.choose_app(apps, parents, 910), 900)
+        self.assertEqual(ghostty.choose_app(apps, parents, 510), 100)  # inside tmux: the oldest app
+        self.assertEqual(ghostty.choose_app([], parents, 120), 0)
+
+    def test_no_new_tab_when_applescript_reaches_another_app(self):
+        apps = [{"pid": 100, "command": "ghostty"}, {"pid": 900, "command": "ghostty --title=dev"}]
+        answers = {"mine": ["p1", "p2"], "reached": "p9"}
+        patches = [
+            mock.patch.object(ghostty, "_apps", lambda: (apps, 100)),
+            mock.patch.object(ghostty, "snapshot", lambda: {"panes": [{"id": i} for i in answers["mine"]]}),
+            mock.patch.object(ghostty, "_osascript", lambda script, *args, **kw: answers["reached"]),
+            mock.patch.dict(ghostty._route, clear=True)]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        with self.assertRaisesRegex(RuntimeError, "2 Ghostty apps are running.*process 900: ghostty --title=dev"):
+            ghostty.open_tab("x", ["cd ~"])
+        answers["reached"] = ""  # the app that answers has no terminal: not proof
+        with self.assertRaisesRegex(RuntimeError, "2 Ghostty apps"):
+            ghostty.focus("p1")
+        answers["reached"] = ghostty.FS.join(["p2", "p1"])
+        ghostty._check_route()
+        self.assertEqual(ghostty._route, {"checked": True})
 
 
 class Processes(unittest.TestCase):

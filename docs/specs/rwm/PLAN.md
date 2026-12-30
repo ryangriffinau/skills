@@ -206,6 +206,19 @@ Changed in 0.2.0, after the first day of use:
 - Added `rwm list`, earlier versions by name, and aligned text output with no
   full IDs. `--json` has the full values.
 
+Changed in 0.2.1 (2026-12-30):
+
+- `save` wrote the wrong layout when two Ghostty apps ran. An agent had started
+  a second Ghostty from the binary, and AppleScript `tell application "Ghostty"`
+  reached that one. JavaScript for Automation reached the first one, also for
+  `Application(<process ID>)`, so neither goes by process ID.
+- Scripting Bridge does: `SBApplication.applicationWithProcessIdentifier`, called
+  from `osascript -l JavaScript`, with properties read by `valueForKey`.
+  `snapshot()` now reads the Ghostty that rwm runs in, by process ID.
+- Commands (new tab, split, focus) stay in AppleScript. Before the first one,
+  the adapter compares the terminal IDs that AppleScript reaches with the
+  snapshot, and stops when they are from another app.
+
 Open unknowns: what `claude -r <id>` does when that session is live in another
 process (rwm avoids this case); `status` values other than `idle` and `busy`.
 
@@ -227,6 +240,10 @@ process (rwm avoids this case); `status` values other than `idle` and `busy`.
 
 6. Live, read-only: `rwm save --dry-run` with two real ntm swarms open. Each tmux
    line has the conductor and no worker.
+
+7. Live, read-only, with two Ghostty apps open: `status` and `save --dry-run`
+   showed the 12 tabs of the app that rwm ran in, and the check before `open`
+   stopped with the other app named.
 
 Not tested on a live system: a `codex resume` line, a session that runs as a
 background job, and making an ntm session again after a restart.

@@ -1,4 +1,4 @@
-"""Ghostty adapter for rwm (macOS, Ghostty 1.4 or later, AppleScript).
+"""Ghostty adapter for rwm (macOS, Ghostty 1.4 or later).
 
 A terminal adapter gives rwm these functions:
 
@@ -10,41 +10,67 @@ A terminal adapter gives rwm these functions:
 Each pane in a snapshot is a dict with the keys window, tab, tab_index,
 tab_name, id, tty and cwd. Nothing here closes a pane, stops a program, or
 types into a pane that already exists.
+
+More than one Ghostty app can run at one time (an agent can start a second one
+from the binary). A script that names "Ghostty" then reaches one of them, and
+not always the one the user works in. So:
+
+- snapshot() reads one Ghostty process by its process ID (Scripting Bridge).
+  That process is the Ghostty that rwm runs in, or the oldest Ghostty when rwm
+  runs outside Ghostty or inside tmux.
+- open_tab(), add_panes() and focus() use AppleScript, which goes by name.
+  Before the first one, the adapter checks that AppleScript reaches the same
+  process, and stops when it does not.
 """
 from __future__ import annotations
 
+import json
+import os
 import subprocess
+import time
 
 FS = "\x1f"
 
+# argv: process ID of the Ghostty app to read.
 _SNAPSHOT = r'''
-on txt(v)
-	if v is missing value then return ""
-	return v as text
-end txt
+ObjC.import("ScriptingBridge");
+function text(value) {
+  var v = ObjC.unwrap(value);
+  return v === undefined || v === null ? "" : String(v);
+}
+function each(list, fn) {
+  var n = list.count;
+  for (var i = 0; i < n; i++) fn(list.objectAtIndex(i));
+}
+function run(argv) {
+  var app = $.SBApplication.applicationWithProcessIdentifier(parseInt(argv[0], 10));
+  var front = app.valueForKey("frontWindow");
+  var snap = {
+    front_window: text(front.valueForKey("id")),
+    focused: text(front.valueForKey("selectedTab").valueForKey("focusedTerminal").valueForKey("id")),
+    panes: []};
+  each(app.valueForKey("windows"), function (w) {
+    var wid = text(w.valueForKey("id"));
+    each(w.valueForKey("tabs"), function (tb) {
+      var tid = text(tb.valueForKey("id"));
+      var index = Number(text(tb.valueForKey("index")));
+      var name = text(tb.valueForKey("nameOverride"));
+      each(tb.valueForKey("terminals"), function (t) {
+        snap.panes.push({window: wid, tab: tid, tab_index: index, tab_name: name,
+                         id: text(t.valueForKey("id")), tty: text(t.valueForKey("tty")),
+                         cwd: text(t.valueForKey("workingDirectory"))});
+      });
+    });
+  });
+  return JSON.stringify(snap);
+}
+'''
+
+_TERMINAL_IDS = r'''
 on run argv
-	set fs to character id 31
-	tell application "Ghostty"
-		set frontWin to ""
-		set focusId to ""
-		try
-			set frontWin to id of front window
-			set focusId to id of focused terminal of selected tab of front window
-		end try
-		set out to "F" & fs & frontWin & fs & focusId & linefeed
-		repeat with w in windows
-			set wid to id of w
-			repeat with tb in tabs of w
-				set tid to id of tb
-				set tindex to index of tb
-				set tname to my txt(name override of tb)
-				repeat with t in terminals of tb
-					set out to out & "P" & fs & wid & fs & tid & fs & tindex & fs & tname & fs & (id of t) & fs & my txt(tty of t) & fs & my txt(working directory of t) & linefeed
-				end repeat
-			end repeat
-		end repeat
-	end tell
-	return out
+	set AppleScript's text item delimiters to character id 31
+	tell application "Ghostty" to set found to id of every terminal
+	return found as text
 end run
 '''
 
@@ -107,33 +133,87 @@ end run
 '''
 
 
-def _osascript(script, *args):
+def _osascript(script, *args, language="AppleScript"):
     try:
-        done = subprocess.run(["osascript", "-", *args], input=script, text=True,
+        done = subprocess.run(["osascript", "-l", language, "-", *args], input=script, text=True,
                               capture_output=True, timeout=60, check=False)
     except (OSError, subprocess.SubprocessError) as error:
         raise RuntimeError("cannot run osascript (rwm needs macOS and Ghostty): %s" % error)
     if done.returncode != 0:
-        raise RuntimeError("Ghostty AppleScript failed: " + done.stderr.strip())
+        raise RuntimeError("Ghostty script failed: " + done.stderr.strip())
     return done.stdout.rstrip("\n")
 
 
+def parse_apps(text):
+    """(Ghostty apps, oldest first, as [{pid, command}], {pid: parent pid}) from
+    `ps -axo pid=,ppid=,lstart=,command=` run with LC_ALL=C."""
+    apps, parents = [], {}
+    for row in text.splitlines():
+        cell = row.split(None, 7)
+        if len(cell) < 8 or not cell[0].isdigit():
+            continue
+        parents[int(cell[0])] = int(cell[1])
+        if cell[7].split(None, 1)[0].lower().endswith("/contents/macos/ghostty"):
+            started = time.mktime(time.strptime(" ".join(cell[2:7]), "%a %b %d %H:%M:%S %Y"))
+            apps.append({"pid": int(cell[0]), "command": cell[7], "started": started})
+    return sorted(apps, key=lambda app: (app["started"], app["pid"])), parents
+
+
+def choose_app(apps, parents, pid):
+    """The Ghostty app that process `pid` runs in, or the oldest app. 0: none runs."""
+    known, seen = {app["pid"] for app in apps}, set()
+    while pid not in known and pid in parents and pid not in seen:
+        seen.add(pid)
+        pid = parents[pid]
+    return pid if pid in known else apps[0]["pid"] if apps else 0
+
+
+def _apps():
+    try:
+        done = subprocess.run(["ps", "-axo", "pid=,ppid=,lstart=,command="], text=True,
+                              capture_output=True, timeout=20, check=False,
+                              env={**os.environ, "LC_ALL": "C"})
+    except (OSError, subprocess.SubprocessError) as error:
+        raise RuntimeError("cannot list the running processes: %s" % error)
+    apps, parents = parse_apps(done.stdout)
+    if not apps:
+        raise RuntimeError("Ghostty is not running")
+    return apps, choose_app(apps, parents, os.getpid())
+
+
 def parse_snapshot(text):
-    snap = {"front_window": "", "focused": "", "panes": []}
-    for row in text.split("\n"):
-        cell = row.split(FS)
-        if cell[0] == "F" and len(cell) >= 3:
-            snap["front_window"], snap["focused"] = cell[1], cell[2]
-        elif cell[0] == "P" and len(cell) >= 8:
-            snap["panes"].append({
-                "window": cell[1], "tab": cell[2], "tab_index": int(cell[3] or 0),
-                "tab_name": cell[4], "id": cell[5],
-                "tty": cell[6].replace("/dev/", ""), "cwd": cell[7]})
+    try:
+        snap = json.loads(text)
+    except ValueError as error:
+        raise RuntimeError("cannot read the Ghostty snapshot: %s" % error)
+    for pane in snap["panes"]:
+        pane["tty"] = pane["tty"].replace("/dev/", "")
     return snap
 
 
 def snapshot():
-    return parse_snapshot(_osascript(_SNAPSHOT))
+    return parse_snapshot(_osascript(_SNAPSHOT, str(_apps()[1]), language="JavaScript"))
+
+
+_route = {}
+
+
+def _check_route():
+    """Stop when AppleScript would act on another Ghostty app than snapshot() reads."""
+    if _route:
+        return
+    apps, pid = _apps()
+    if len(apps) > 1:
+        mine = {pane["id"] for pane in snapshot()["panes"]}
+        reached = {found for found in _osascript(_TERMINAL_IDS).split(FS) if found}
+        if not reached or not reached <= mine:
+            raise RuntimeError(
+                "%d Ghostty apps are running, and AppleScript reaches another one than this one "
+                "(process %d). rwm cannot open tabs or panes now. Close the other Ghostty app, then "
+                "run the command again. save, status and --dry-run work. Other Ghostty: %s" % (
+                    len(apps), pid, "; ".join("process %d: %s" % (app["pid"], app["command"][:100])
+                                              for app in apps if app["pid"] != pid)))
+    _route["checked"] = True
 
 
 def layout(count):
@@ -163,18 +243,21 @@ def _triples(ops, lines):
 
 
 def open_tab(name, lines, window="", new_window=False):
+    _check_route()
     out = _osascript(_OPEN, "window" if new_window else "tab", window, name, lines[0],
                      *_triples(layout(len(lines)), lines[1:])).split(FS)
     return {"window": out[0], "tab": out[1], "terminals": out[2:]}
 
 
 def add_panes(pane_ids, lines):
+    _check_route()
     out = _osascript(_OPEN, "add", "", "", pane_ids[-1],
                      *_triples(add_ops(len(pane_ids), len(lines)), lines)).split(FS)
     return {"terminals": [t for t in out[2:] if t]}
 
 
 def focus(pane_id):
+    _check_route()
     _osascript(_FOCUS, pane_id)
 
 
