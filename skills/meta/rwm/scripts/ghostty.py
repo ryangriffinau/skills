@@ -13,14 +13,14 @@ types into a pane that already exists.
 
 More than one Ghostty app can run at one time (an agent can start a second one
 from the binary). A script that names "Ghostty" then reaches one of them, and
-not always the one the user works in. So:
+not always the one the user works in. So every function goes to one Ghostty
+process by its process ID: the Ghostty that rwm runs in, or the oldest Ghostty
+when rwm runs outside Ghostty or inside tmux.
 
-- snapshot() reads one Ghostty process by its process ID (Scripting Bridge).
-  That process is the Ghostty that rwm runs in, or the oldest Ghostty when rwm
-  runs outside Ghostty or inside tmux.
-- open_tab(), add_panes() and focus() use AppleScript, which goes by name.
-  Before the first one, the adapter checks that AppleScript reaches the same
-  process, and stops when it does not.
+- snapshot() reads that process with Scripting Bridge.
+- open_tab(), add_panes() and focus() send Apple events to that process. The
+  four-letter codes in the scripts are from Ghostty.sdef, the scripting
+  dictionary inside Ghostty.app.
 """
 from __future__ import annotations
 
@@ -66,76 +66,97 @@ function run(argv) {
 }
 '''
 
-_TERMINAL_IDS = r'''
-on run argv
-	set AppleScript's text item delimiters to character id 31
-	tell application "Ghostty" to set found to id of every terminal
-	return found as text
-end run
+# Apple events to one process. send() returns the result of a command; get()
+# returns a property. An object in a result is a reference that the next event
+# can use.
+_EVENTS = r'''
+ObjC.import("Foundation");
+var D = $.NSAppleEventDescriptor;
+function code(s) {
+  return ((s.charCodeAt(0) << 24) | (s.charCodeAt(1) << 16) | (s.charCodeAt(2) << 8) | s.charCodeAt(3)) >>> 0;
+}
+function text(s) { return D.descriptorWithString(s); }
+function str(descriptor) { return ObjC.unwrap(descriptor.stringValue); }
+function spec(want, form, key, from) {
+  var rec = D.recordDescriptor;
+  rec.setDescriptorForKeyword(D.descriptorWithTypeCode(code(want)), code("want"));
+  rec.setDescriptorForKeyword(D.descriptorWithEnumCode(code(form)), code("form"));
+  rec.setDescriptorForKeyword(key, code("seld"));
+  rec.setDescriptorForKeyword(from || D.nullDescriptor, code("from"));
+  return rec.coerceToDescriptorType(code("obj "));
+}
+function prop(name, from) { return spec("prop", "prop", D.descriptorWithTypeCode(code(name)), from); }
+function byId(kind, id) { return spec(kind, "ID  ", text(id), null); }
+function send(pid, suite, command, params) {
+  var event = D.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(
+    code(suite), code(command), D.descriptorWithProcessIdentifier(pid), -1, 0);
+  Object.keys(params).forEach(function (key) { event.setParamDescriptorForKeyword(params[key], code(key)); });
+  var error = Ref();
+  var reply = event.sendEventWithOptionsTimeoutError(3, 30, error);  // 3: wait for the reply
+  if (reply.isNil()) throw new Error("no answer from process " + pid + ": " + str(error[0].localizedDescription));
+  var number = reply.paramDescriptorForKeyword(code("errn"));
+  if (!number.isNil() && number.int32Value !== 0) {
+    var message = reply.paramDescriptorForKeyword(code("errs"));
+    throw new Error(suite + command + " failed (" + number.int32Value + ") " + (message.isNil() ? "" : str(message)));
+  }
+  return reply.paramDescriptorForKeyword(code("----"));
+}
+function get(pid, what) { return send(pid, "core", "getd", {"----": what}); }
 '''
 
-# argv: mode, window id, tab name, seed, then (source number, direction, line) triples.
-# Mode "window" or "tab": seed is the first pane's line. Mode "add": seed is the
-# id of an existing terminal, and every line goes into a new split.
+# argv: process ID, mode, window id, tab name, seed, then (source number,
+# direction, line) triples. Mode "window" or "tab": seed is the first pane's
+# line. Mode "add": seed is the id of an existing terminal, and every line goes
+# into a new split.
 _OPEN = r'''
-on run argv
-	set fs to character id 31
-	set mode to item 1 of argv
-	set winId to item 2 of argv
-	set tabName to item 3 of argv
-	set seed to item 4 of argv
-	tell application "Ghostty"
-		set created to {}
-		set tabId to ""
-		if mode is "add" then
-			set terms to {first terminal whose id is seed}
-		else
-			if mode is "window" then
-				set w to new window with configuration {initial input:seed & return}
-				set tb to selected tab of w
-			else if winId is "" then
-				set w to front window
-				set tb to new tab in w with configuration {initial input:seed & return}
-			else
-				set w to first window whose id is winId
-				set tb to new tab in w with configuration {initial input:seed & return}
-			end if
-			set winId to id of w
-			set tabId to id of tb
-			if tabName is not "" then set name override of tb to tabName
-			set terms to {focused terminal of tb}
-			set created to {id of item 1 of terms}
-		end if
-		set i to 5
-		repeat while i + 2 is less than or equal to (count of argv)
-			set src to item ((item i of argv) as integer) of terms
-			set cfg to {initial input:(item (i + 2) of argv) & return}
-			if (item (i + 1) of argv) is "down" then
-				set t to split src direction down with configuration cfg
-			else
-				set t to split src direction right with configuration cfg
-			end if
-			set end of terms to t
-			set end of created to id of t
-			set i to i + 3
-		end repeat
-		perform action "equalize_splits" on (item 1 of terms)
-	end tell
-	set AppleScript's text item delimiters to fs
-	return winId & fs & tabId & fs & (created as text)
-end run
+function run(argv) {
+  var pid = Number(argv[0]), mode = argv[1], winId = argv[2], tabName = argv[3], seed = argv[4];
+  function config(line) {  // surface configuration: initial input
+    var rec = D.recordDescriptor;
+    rec.setDescriptorForKeyword(text(line + "\r"), code("GScI"));
+    return rec;
+  }
+  var terms = [], created = [], tabId = "";
+  if (mode === "add") {
+    terms = [byId("Gtrm", seed)];
+  } else {
+    var tab;
+    if (mode === "window") {
+      winId = str(get(pid, prop("ID  ", send(pid, "Ghst", "NWin", {GNwS: config(seed)}))));
+      tab = get(pid, prop("GWsT", byId("Gwnd", winId)));  // selected tab
+    } else {
+      if (!winId) winId = str(get(pid, prop("ID  ", get(pid, prop("GFWn")))));  // front window
+      tab = send(pid, "Ghst", "NTab", {GNtW: byId("Gwnd", winId), GNtS: config(seed)});
+    }
+    tabId = str(get(pid, prop("ID  ", tab)));
+    if (tabName) send(pid, "core", "setd", {"----": prop("GTno", tab), data: text(tabName)});  // name override
+    created = [str(get(pid, prop("ID  ", get(pid, prop("GTfT", tab)))))];  // focused terminal
+    terms = [byId("Gtrm", created[0])];
+  }
+  for (var i = 5; i + 2 < argv.length; i += 3) {
+    var made = send(pid, "Ghst", "Splt", {
+      "----": terms[Number(argv[i]) - 1],
+      GSpd: D.descriptorWithEnumCode(code(argv[i + 1] === "down" ? "GSdn" : "GSrt")),
+      GSpS: config(argv[i + 2])});
+    created.push(str(get(pid, prop("ID  ", made))));
+    terms.push(byId("Gtrm", created[created.length - 1]));
+  }
+  send(pid, "Ghst", "PfAc", {"----": text("equalize_splits"), GonT: terms[0]});
+  return [winId, tabId].concat(created).join("\x1f");
+}
 '''
 
+# argv: process ID, terminal id.
 _FOCUS = r'''
-on run argv
-	tell application "Ghostty" to focus (first terminal whose id is (item 1 of argv))
-end run
+function run(argv) {
+  send(Number(argv[0]), "Ghst", "Fcus", {"----": byId("Gtrm", argv[1])});
+}
 '''
 
 
-def _osascript(script, *args, language="AppleScript"):
+def _osascript(script, *args):
     try:
-        done = subprocess.run(["osascript", "-l", language, "-", *args], input=script, text=True,
+        done = subprocess.run(["osascript", "-l", "JavaScript", "-", *args], input=script, text=True,
                               capture_output=True, timeout=60, check=False)
     except (OSError, subprocess.SubprocessError) as error:
         raise RuntimeError("cannot run osascript (rwm needs macOS and Ghostty): %s" % error)
@@ -168,7 +189,8 @@ def choose_app(apps, parents, pid):
     return pid if pid in known else apps[0]["pid"] if apps else 0
 
 
-def _apps():
+def _app():
+    """The process ID, as text, of the Ghostty app that every function goes to."""
     try:
         done = subprocess.run(["ps", "-axo", "pid=,ppid=,lstart=,command="], text=True,
                               capture_output=True, timeout=20, check=False,
@@ -178,7 +200,7 @@ def _apps():
     apps, parents = parse_apps(done.stdout)
     if not apps:
         raise RuntimeError("Ghostty is not running")
-    return apps, choose_app(apps, parents, os.getpid())
+    return str(choose_app(apps, parents, os.getpid()))
 
 
 def parse_snapshot(text):
@@ -192,28 +214,7 @@ def parse_snapshot(text):
 
 
 def snapshot():
-    return parse_snapshot(_osascript(_SNAPSHOT, str(_apps()[1]), language="JavaScript"))
-
-
-_route = {}
-
-
-def _check_route():
-    """Stop when AppleScript would act on another Ghostty app than snapshot() reads."""
-    if _route:
-        return
-    apps, pid = _apps()
-    if len(apps) > 1:
-        mine = {pane["id"] for pane in snapshot()["panes"]}
-        reached = {found for found in _osascript(_TERMINAL_IDS).split(FS) if found}
-        if not reached or not reached <= mine:
-            raise RuntimeError(
-                "%d Ghostty apps are running, and AppleScript reaches another one than this one "
-                "(process %d). rwm cannot open tabs or panes now. Close the other Ghostty app, then "
-                "run the command again. save, status and --dry-run work. Other Ghostty: %s" % (
-                    len(apps), pid, "; ".join("process %d: %s" % (app["pid"], app["command"][:100])
-                                              for app in apps if app["pid"] != pid)))
-    _route["checked"] = True
+    return parse_snapshot(_osascript(_SNAPSHOT, _app()))
 
 
 def layout(count):
@@ -243,24 +244,20 @@ def _triples(ops, lines):
 
 
 def open_tab(name, lines, window="", new_window=False):
-    _check_route()
-    out = _osascript(_OPEN, "window" if new_window else "tab", window, name, lines[0],
+    out = _osascript(_EVENTS + _OPEN, _app(), "window" if new_window else "tab", window, name, lines[0],
                      *_triples(layout(len(lines)), lines[1:])).split(FS)
     return {"window": out[0], "tab": out[1], "terminals": out[2:]}
 
 
 def add_panes(pane_ids, lines):
-    _check_route()
-    out = _osascript(_OPEN, "add", "", "", pane_ids[-1],
+    out = _osascript(_EVENTS + _OPEN, _app(), "add", "", "", pane_ids[-1],
                      *_triples(add_ops(len(pane_ids), len(lines)), lines)).split(FS)
     return {"terminals": [t for t in out[2:] if t]}
 
 
 def focus(pane_id):
-    _check_route()
-    _osascript(_FOCUS, pane_id)
+    _osascript(_EVENTS + _FOCUS, _app(), pane_id)
 
 
 if __name__ == "__main__":
-    import json
     print(json.dumps(snapshot(), indent=2))

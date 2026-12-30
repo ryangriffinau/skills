@@ -2,7 +2,8 @@
 """rwm: save and open terminal workspaces (tabs, panes and the sessions in them).
 
     rwm list [--all] [--json]
-    rwm save [name] [--dry-run]
+    rwm save [name] [--dry-run] [--force]
+    rwm remove name [name ...] [--yes]
     rwm open [name | file | -] [--dry-run] [--new-window] [--no-wait]
     rwm status [--json]
     rwm sessions [words ...] [--all] [--json]
@@ -32,6 +33,7 @@ import ghostty as terminal  # noqa: E402
 
 HOME_DIR = os.environ.get("RWM_HOME") or os.path.join(
     os.environ.get("XDG_CONFIG_HOME") or os.path.join(agents.HOME, ".config"), "rwm")
+TRASH = os.path.join(agents.HOME, ".Trash")
 TAB = re.compile(r"^([A-Za-z0-9][A-Za-z0-9 ._+-]*):$")
 RESUME = re.compile(r"""\bclaude\s+(?:[^;&|]*?\s)?(?:-r|--resume)\s+("[^"]*"|'[^']*'|[^\s;&|'"-][^\s;&|'"]*)""")
 TMUX = re.compile(r"""\btmux\s+(?:new-session|new|attach-session|attach|has-session)\b[^;&|]*?\s-[st]\s+['"]?=?([^\s;&|'"]+)""")
@@ -186,7 +188,7 @@ class Saved:
 
 # ---------- save ----------
 
-def tmux_line(session, panes, claude_tty, folder_of):
+def tmux_line(session, panes, claude_tty, folder_of, ref):
     """One line that attaches to a tmux session, or makes it again with its
     Claude panes when it is gone. ntm swarm worker panes are left out."""
     kept, names = [], []
@@ -194,7 +196,7 @@ def tmux_line(session, panes, claude_tty, folder_of):
         run = None if pane["worker"] else claude_tty.get(pane["tty"])
         if run:
             folder = folder_of(run["id"]) or run["cwd"] or pane["cwd"]
-            command = agents.resume_line(run["id"], "", run["flags"]) + '; exec "$SHELL" -l'
+            command = agents.resume_line(ref(run), "", run["flags"]) + '; exec "$SHELL" -l'
             kept.append("-c %s %s" % (agents.shpath(folder), agents.quote(command)))
             names.append(run["name"] or run["id"])
     folder = panes[0]["cwd"] if panes else agents.HOME
@@ -208,9 +210,26 @@ def tmux_line(session, panes, claude_tty, folder_of):
     return line, "tmux %s%s" % (session, ": " + ", ".join(names) if names else "")
 
 
-def tabs_from_live(live, folder_of):
-    """Workspace tabs for what is open now, and warnings for the user."""
+def tabs_from_live(live, folder_of, exists=lambda session_id: True):
+    """Workspace tabs for what is open now, and warnings for the user.
+
+    A session is saved by its ID when the ID has a transcript. How long the
+    session was idle makes no difference. An ID with no transcript (no prompt
+    was sent yet) cannot be resumed: its line resumes the session that the
+    process was started with, or starts a new session when there was none.
+    """
     tabs, warnings, used = [], [], set()
+
+    def ref(run):
+        if exists(run["id"]):
+            return run["id"]
+        start = run.get("resume", "")
+        warnings.append("Claude session %r has no history under its ID. Its line %s." % (
+            run["name"] or run["id"],
+            "resumes %r, the session its process was started with" % start if start
+            else "starts a new session"))
+        return start
+
     for tab in live["tabs"]:
         name = re.sub(r"[^A-Za-z0-9 ._+-]", "-", tab["name"]).strip(" -")
         if not name:
@@ -225,10 +244,10 @@ def tabs_from_live(live, folder_of):
             what = pane["what"]
             if what["kind"] == "tmux":
                 line, note = tmux_line(what["session"], live["tmux"].get(what["session"], {}).get("panes", []),
-                                       live["claude_tty"], folder_of)
+                                       live["claude_tty"], folder_of, ref)
             elif what["kind"] == "claude":
                 run = what["run"]
-                line = agents.resume_line(run["id"], folder_of(run["id"]) or run["cwd"] or pane["cwd"],
+                line = agents.resume_line(ref(run), folder_of(run["id"]) or run["cwd"] or pane["cwd"],
                                           run["flags"])
                 note = run["name"]
             else:
@@ -336,19 +355,63 @@ def cmd_list(args):
     return 0
 
 
+def started(tabs):
+    """(Claude session IDs, tmux session names) that the lines of a workspace start."""
+    ids, sessions = set(), set()
+    for tab in tabs:
+        for pane in tab["panes"]:
+            info = classify(pane["line"])
+            if info["kind"] == "tmux":
+                sessions.add(info["session"])
+                ids.update(info["ids"])
+            elif info["kind"] == "claude":
+                ids.add(info["ref"])
+    return ids, sessions
+
+
+def still_running(before, tabs, live):
+    """Names of the sessions that the saved workspace has, that run now, and
+    that the new layout does not have. A tab that the user closed is not in
+    this list, because its sessions ended. A session in this list runs where
+    rwm does not see it: another terminal app or window, a detached tmux
+    session, or a background job."""
+    (old_ids, old_tmux), (ids, tmux) = started(before), started(tabs)
+    names = [live["claude"][i][0]["name"] or i for i in sorted(old_ids - ids) if i in live["claude"]]
+    return names + ["tmux " + name for name in sorted(old_tmux - tmux) if name in live["tmux"]]
+
+
 def cmd_save(args):
-    tabs, warnings = tabs_from_live(gather(), Saved().folder)
+    saved, live = Saved(), gather()
+    tabs, warnings = tabs_from_live(live, saved.folder, saved.exists)
     if not tabs:
         sys.exit("rwm: the terminal has no open tabs; nothing saved")
     text = format_workspace(tabs)
     for warning in warnings:
         print("warning: " + warning, file=sys.stderr)
+    path = workspace_path(args.name)
+    old = read_text(path) if os.path.exists(path) else None
+    try:
+        before = parse_workspace(old or "")
+    except ValueError:
+        before = []
+    now, was = [tab_title(tab) for tab in tabs], [tab_title(tab) for tab in before]
+    for label, names in (("tabs added", [name for name in now if name not in was]),
+                         ("tabs removed", [name for name in was if name not in now])):
+        if before and names:
+            print("%s: %s" % (label, ", ".join(names)), file=sys.stderr)
+    lost = [] if args.force else still_running(before, tabs, live)
+    stop = "these sessions of workspace %s run now, but they are not in the %d tabs that rwm reads: %s. " \
+           "Find them: rwm status. To save without them: rwm save %s --force" % (
+               args.name, len(tabs), ", ".join(short(name, 30) for name in lost), agents.quote(args.name))
     if args.dry_run:
+        if lost:
+            print("warning: save would stop: " + stop, file=sys.stderr)
         sys.stdout.write(text)
         return 0
-    path = workspace_path(args.name)
+    if lost:
+        sys.exit("rwm: not saved: " + stop)
+    panes = sum(len(tab["panes"]) for tab in tabs)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    old = read_text(path) if os.path.exists(path) else None
     if old == text:
         print("no change: " + path)
         return 0
@@ -359,10 +422,44 @@ def cmd_save(args):
     with open(path + ".tmp", "w", encoding="utf-8") as handle:
         handle.write(text)
     os.replace(path + ".tmp", path)
-    print("saved %d tabs, %d panes: %s" % (len(tabs), sum(len(t["panes"]) for t in tabs), path))
+    print("saved %d tabs, %d panes: %s" % (len(tabs), panes, path))
     print("open it again: rwm open" + ("" if args.name == "main" else " " + agents.quote(args.name)))
     if old is not None:
         print("the version before it: rwm open " + agents.quote(os.path.basename(kept)[:-4]))
+    return 0
+
+
+# ---------- remove ----------
+
+def trash(path):
+    """Move a file to the Trash, so the user can get it back."""
+    if not os.path.isdir(TRASH):
+        raise RuntimeError("no Trash folder at %s; nothing removed" % TRASH)
+    target = os.path.join(TRASH, os.path.basename(path))
+    if os.path.exists(target):
+        target = "%s %s.txt" % (target[:-4], time.strftime("%Y-%m-%d %H.%M.%S"))
+    shutil.move(path, target)
+
+
+def cmd_remove(args):
+    """Earlier versions are removed when asked. A current workspace needs --yes."""
+    found = []
+    for name in args.names:
+        current = os.path.join(HOME_DIR, name + ".txt")
+        path = current if os.path.exists(current) else history_path(name)
+        if os.sep in name or not os.path.exists(path):
+            sys.exit("rwm: nothing removed: no workspace or earlier version has the name %r. "
+                     "See: rwm list --all" % name)
+        found.append((name, path, path == current))
+    held = [name for name, _, current in found if current and not args.yes]
+    if held:
+        print("rwm: nothing removed: %s is a current workspace, not an earlier version. "
+              "To remove a current workspace, the user must approve. Then add --yes."
+              % ", ".join(held), file=sys.stderr)
+        return 3
+    for name, path, current in found:
+        trash(path)
+        print("removed %s %s: moved to the Trash" % ("workspace" if current else "earlier version", name))
     return 0
 
 
@@ -398,6 +495,9 @@ def plan_open(tabs, live, saved):
         live_tab = next((t for t in live["tabs"] if title and t["name"] == title), None)
         free = [p["what"]["command"] for p in live_tab["panes"]
                 if p["what"]["kind"] == "plain"] if live_tab else []
+        # Live Claude sessions with no transcript: save wrote each one as a plain claude line.
+        fresh = [p for p in live_tab["panes"] if p["what"]["kind"] == "claude"
+                 and not saved.exists(p["what"]["run"]["id"])] if live_tab else []
         plain = []
         for pane in tab["panes"]:
             info = classify(pane["line"])
@@ -425,6 +525,11 @@ def plan_open(tabs, live, saved):
                             row["state"], row["detail"] = "unknown", "no transcript for " + session_id
             else:
                 ref = info["ref"]
+                same = next((p for p in fresh if p["what"]["run"].get("resume") == ref), None)
+                if same:  # started from this session, and no prompt was sent after that
+                    fresh.remove(same)
+                    row["state"], row["detail"] = "running", "in tab " + title
+                    continue
                 if not agents.UUID.match(ref):
                     matches = saved.named(ref)
                     if len(matches) != 1:
@@ -451,7 +556,11 @@ def plan_open(tabs, live, saved):
             match = next((c for c in free if agents.program(c) == row["program"]), None)
             if match is not None:
                 free.remove(match)
-                row["state"], row["detail"] = "running", "in tab " + row["tab"]
+            elif row["program"] == "claude" and fresh:
+                fresh.pop()
+            else:
+                continue
+            row["state"], row["detail"] = "running", "in tab " + row["tab"]
         for row in plain:
             if row["state"] == "launch" and free:
                 other = agents.program(free.pop(0)) or "a shell"
@@ -628,7 +737,14 @@ def main(argv=None):
     save = commands.add_parser("save", help="write the open tabs and sessions to a workspace file")
     save.add_argument("name", nargs="?", default="main")
     save.add_argument("--dry-run", action="store_true", help="print the workspace; write nothing")
+    save.add_argument("--force", action="store_true",
+                      help="save also when sessions of the saved workspace run now and are not in the layout")
     save.set_defaults(run=cmd_save)
+    remove = commands.add_parser("remove", help="move a workspace or an earlier version to the Trash")
+    remove.add_argument("names", nargs="+", help="names from: rwm list --all")
+    remove.add_argument("--yes", action="store_true",
+                        help="also remove a current workspace; the user must approve first")
+    remove.set_defaults(run=cmd_remove)
     opener = commands.add_parser("open", help="open the tabs and sessions that are not open")
     opener.add_argument("name", nargs="?", default="main", help="workspace name, file, or - for stdin")
     opener.add_argument("--dry-run", action="store_true", help="show the result for each pane; start nothing")

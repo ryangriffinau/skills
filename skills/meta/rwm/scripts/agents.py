@@ -107,8 +107,22 @@ def claude_flags(command):
     return flags
 
 
+def resume_ref(command):
+    """The session that a Claude command line resumes: the words after -r or
+    --resume, up to the next option. "" when it resumes none. The process list
+    has no quotes, so a name with spaces comes as more than one word."""
+    words = command.split()
+    for n, word in enumerate(words):
+        if word.startswith("--resume="):
+            return word.split("=", 1)[1]
+        if word in ("-r", "--resume"):
+            rest = words[n + 1:]
+            return " ".join(rest[:next((i for i, w in enumerate(rest) if w.startswith("-")), len(rest))])
+    return ""
+
+
 def live_claude(procs, sessions_dir=None):
-    """Live Claude sessions: [{id, name, cwd, kind, status, pid, tty, flags}].
+    """Live Claude sessions: [{id, name, cwd, kind, status, pid, tty, flags, resume}].
 
     A session file is used only when its process is still the same one: the
     process runs claude and started at the time the file records. Process IDs
@@ -123,7 +137,8 @@ def live_claude(procs, sessions_dir=None):
         except (OSError, ValueError):
             continue
         proc = procs.get(meta.get("pid"))
-        if not proc or not meta.get("sessionId") or program(proc["command"]) != "claude":
+        # The desktop app runs claude from a path that has spaces, so look at the whole line.
+        if not proc or not meta.get("sessionId") or not re.search(r"(^|/)claude(\s|$)", proc["command"]):
             continue
         started = " ".join(str(meta.get("procStart") or "").split())
         if started and started != proc["start"]:
@@ -132,7 +147,8 @@ def live_claude(procs, sessions_dir=None):
             "id": meta["sessionId"], "name": meta.get("name") or "",
             "cwd": meta.get("cwd") or "", "kind": meta.get("kind") or "",
             "status": meta.get("status") or "", "pid": proc["pid"],
-            "tty": proc["tty"], "flags": claude_flags(proc["command"])})
+            "tty": proc["tty"], "flags": claude_flags(proc["command"]),
+            "resume": resume_ref(proc["command"])})
     return live
 
 
@@ -273,7 +289,9 @@ def index(projects=None, cache=CACHE):
 
 
 def resume_line(session_id, folder, flags=None):
-    """The shell line that resumes a Claude session in its folder."""
-    words = ["claude", "-r", session_id] + list(DEFAULT_FLAGS if flags is None else flags)
+    """The shell line that resumes a Claude session in its folder. With no
+    session ID, the line starts a new session."""
+    words = ["claude"] + (["-r", session_id] if session_id else []) + list(
+        DEFAULT_FLAGS if flags is None else flags)
     line = " ".join(quote(word) for word in words)
     return "cd %s && %s" % (shpath(folder), line) if folder else line

@@ -1,7 +1,7 @@
 ---
 name: rwm
 status: drafting
-version: 0.2.1
+version: 0.3.0
 tags: [terminal, ghostty, claude-code, tmux, sessions]
 updated: 2026-12-30
 description: >-
@@ -27,16 +27,30 @@ Run it from this skill's folder with `python3 scripts/rwm.py <command>` (Python 
 | `rwm open -` | Does the same for workspace text on standard input |
 | `rwm status` | What is open now: the tabs, their panes, and the session in each pane |
 | `rwm sessions [words]` | Searches saved Claude Code sessions by name, folder or ID, newest first. One match also prints its resume line |
+| `rwm remove <name>...` | Moves a workspace or an earlier version to the Trash. A current workspace needs `--yes` |
 
 Add `--dry-run` to `save` or `open` to see the result and change nothing. Add `--json` to `list`, `status` or `sessions` for full IDs, names and paths; the text output shortens them.
 
 ## Save the layout
 
-1. Run `rwm save` (or `rwm save <name>`).
-2. Tell the user each warning. A tab with no name is saved with no name line, and `open` then names it after the folder of its first pane.
-3. Read the file once after the first save. A plain program is saved from the process list, so quotes in its arguments are lost. Correct those lines in the file.
+1. Run `rwm save --dry-run` (or `rwm save <name> --dry-run`) and read the result. It must show the tabs that the user has open.
+2. Run `rwm save` (or `rwm save <name>`). It prints the tabs that were added and removed since the last save.
+3. Tell the user each warning. A tab with no name is saved with no name line, and `open` then names it after the folder of its first pane.
+4. Read the file once after the first save. A plain program is saved from the process list, so quotes in its arguments are lost. Correct those lines in the file.
 
 A second save with the same name replaces the workspace. The one before it is kept in `~/.config/rwm/history/`, named for the day it was saved: `rwm open main-2026-12-16a` opens it.
+
+`save` stops with `not saved` when a session of the saved workspace runs now and is not in the tabs that rwm reads. A session of a tab that the user closed has ended, so it does not stop a save. A session that still runs is in a place that rwm does not read: another terminal app or window, a detached tmux session, or a background job. Find it with `rwm status` and tell the user. Add `--force` only after the user agrees to save without it.
+
+A Claude session is saved by its session ID. The time that it was idle makes no difference: a session that was open and idle for weeks is saved the same as a busy one. A session that has no history under its ID (no prompt was sent since it started) gets the session that its process was started with, and `save` prints a warning.
+
+## Remove a workspace
+
+1. Run `rwm list --all` to see the names.
+2. Run `rwm remove <name>` for each earlier version that is not necessary. No approval is necessary for an earlier version.
+3. For a current workspace, such as `main`, `rwm remove` stops and exits with 3. Ask the user. Add `--yes` only after the user approves that name.
+
+`remove` moves each file to the Trash, so the user can put it back. When one name needs approval or is not found, nothing is removed.
 
 ## Open a saved workspace
 
@@ -99,6 +113,7 @@ cd ~ && htop
 
 - Never resume a session that is live in another process. Two processes would then write to one transcript.
 - Ask the user before you stop any process or close any pane. rwm does neither.
+- Add `--yes` to `remove`, or `--force` to `save`, only after the user approves it for that workspace.
 - Keep `--dangerously-skip-permissions` on a line only when the user wants it. rwm adds the flags in `RWM_CLAUDE_FLAGS` (default `--dangerously-skip-permissions`) to the lines it writes, and keeps `--chrome` and `--model` from the live process.
 
 ## tmux and ntm
@@ -108,7 +123,7 @@ For a pane that shows a tmux session, `save` writes one tmux line. ntm swarm wor
 ## Limits
 
 - macOS and Ghostty only. `scripts/ghostty.py` is the one file that knows Ghostty. Another terminal needs a file with the same `snapshot`, `open_tab`, `add_panes` and `focus` functions.
-- Two Ghostty apps can run at one time, for example when an agent starts a second one from the binary. `save`, `status` and `--dry-run` always read the Ghostty that rwm runs in (the oldest one when rwm runs outside Ghostty or inside tmux). `open` stops with a message when it cannot reach that same app. Then tell the user which other Ghostty app runs, and ask them to close it. Do not close it yourself.
+- Two Ghostty apps can run at one time, for example when an agent starts a second one from the binary. Every command reads and changes only the Ghostty that rwm runs in (the oldest one when rwm runs outside Ghostty or inside tmux). Tabs in the other Ghostty app are not saved, and its sessions show as `elsewhere`.
 - Codex and agy panes are saved as plain commands. `codex resume <id>` comes back only when the ID is in the command line of the pane.
 - Pane sizes and window positions are not saved.
 - Not tested on a live system: a `codex resume` line, and a session that runs as a background job.

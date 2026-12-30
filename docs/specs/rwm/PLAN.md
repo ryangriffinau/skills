@@ -219,6 +219,26 @@ Changed in 0.2.1 (2026-12-30):
   the adapter compares the terminal IDs that AppleScript reaches with the
   snapshot, and stops when they are from another app.
 
+Changed in 0.3.0 (2026-12-30):
+
+- `open` now works when two Ghostty apps run. New tab, split, name and focus
+  are Apple events sent to one process ID (`NSAppleEventDescriptor` with
+  `descriptorWithProcessIdentifier`, from `osascript -l JavaScript`), with the
+  four-letter codes of `Ghostty.sdef`. Ghostty finds a window and a terminal by
+  ID. No script names the app, so the check from 0.2.1 is gone.
+- `save` stops when a session of the saved workspace runs now and is not in
+  the layout that rwm reads. That is the evidence that rwm reads the wrong
+  place. A pane count is not: a user can close most tabs and save. `--force`
+  saves anyway. `save` also prints the tabs added and removed.
+- `rwm remove` moves a workspace or an earlier version to the Trash. An
+  earlier version needs no approval. A current workspace needs `--yes`.
+- A session is saved by ID when the ID has a transcript, at any idle time. For
+  an ID with no transcript, the line resumes the session that the process was
+  started with (`-r` in its command line), else it starts a new session. Before
+  this, such a pane was saved as an ID that `open` reported as `unknown`.
+- A Claude session of the desktop app was not seen as live, because the path
+  of its program has spaces. It now shows under "not in a terminal pane".
+
 Open unknowns: what `claude -r <id>` does when that session is live in another
 process (rwm avoids this case); `status` values other than `idle` and `busy`.
 
@@ -244,6 +264,13 @@ process (rwm avoids this case); `status` values other than `idle` and `busy`.
 7. Live, read-only, with two Ghostty apps open: `status` and `save --dry-run`
    showed the 12 tabs of the app that rwm ran in, and the check before `open`
    stopped with the other app named.
+
+8. Live with two Ghostty apps (0.3.0): `rwm open --new-window` made a tab of 2
+   `sleep` panes in the Ghostty that rwm ran in, and a second `open` added 1
+   pane. The other Ghostty app kept its 1 tab. Focus returned to the first
+   pane. `rwm save` on a throwaway workspace stopped for a session of the
+   desktop app and a detached tmux session. `rwm remove` moved a throwaway
+   earlier version to the Trash and refused `main` without `--yes`.
 
 Not tested on a live system: a `codex resume` line, a session that runs as a
 background job, and making an ntm session again after a restart.

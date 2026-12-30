@@ -18,6 +18,7 @@ import rwm  # noqa: E402
 A = "aaaaaaaa-0000-4000-8000-000000000001"
 B = "bbbbbbbb-0000-4000-8000-000000000002"
 C = "cccccccc-0000-4000-8000-000000000003"
+D = "dddddddd-0000-4000-8000-000000000004"
 FLAGS = ["--dangerously-skip-permissions"]
 
 PS = """\
@@ -31,6 +32,7 @@ PS = """\
   800   800   800 ttys011  Wed Dec 16 01:00:00 2026     claude
   900   900   900 ??       Wed Dec 16 01:00:00 2026     claude --bg
   950   950   950 ttys005  Wed Dec 16 01:00:00 2026     /usr/bin/python3 rwm.py save
+  960   960   960 ??       Wed Dec 16 01:00:00 2026     /Users/x/Library/Application Support/Claude/claude.app/Contents/MacOS/claude --args-from-env
 """
 
 
@@ -71,7 +73,7 @@ def live_fixture():
         "skills\t1.0\t/dev/ttys011\t/repo\tskills__cc_1\n"
         "hidden\t0.0\t/dev/ttys020\t/x\tzsh\n")
     claude = [run(A, "one", 300, "ttys001"), run(B, "conductor", 700, "ttys010"),
-              run(C, "worker", 800, "ttys011"), run("dddddddd-0000-4000-8000-000000000004", "job", 900, "??", "bg")]
+              run(C, "worker", 800, "ttys011"), run(D, "job", 900, "??", "bg")]
     return rwm.build_live(snap, agents.parse_ps(PS), claude, clients, tmux_panes, own_pgid=950)
 
 
@@ -145,25 +147,23 @@ class Layout(unittest.TestCase):
         self.assertEqual(ghostty.choose_app(apps, parents, 510), 100)  # inside tmux: the oldest app
         self.assertEqual(ghostty.choose_app([], parents, 120), 0)
 
-    def test_no_new_tab_when_applescript_reaches_another_app(self):
-        apps = [{"pid": 100, "command": "ghostty"}, {"pid": 900, "command": "ghostty --title=dev"}]
-        answers = {"mine": ["p1", "p2"], "reached": "p9"}
-        patches = [
-            mock.patch.object(ghostty, "_apps", lambda: (apps, 100)),
-            mock.patch.object(ghostty, "snapshot", lambda: {"panes": [{"id": i} for i in answers["mine"]]}),
-            mock.patch.object(ghostty, "_osascript", lambda script, *args, **kw: answers["reached"]),
-            mock.patch.dict(ghostty._route, clear=True)]
-        for patch in patches:
+    def test_every_script_goes_to_one_process(self):
+        calls = []
+
+        def osascript(script, *args):
+            calls.append(args)
+            return ghostty.FS.join(["w1", "t1", "p1", "p2"])
+
+        for name, value in (("_app", lambda: "100"), ("_osascript", osascript)):
+            patch = mock.patch.object(ghostty, name, value)
             patch.start()
             self.addCleanup(patch.stop)
-        with self.assertRaisesRegex(RuntimeError, "2 Ghostty apps are running.*process 900: ghostty --title=dev"):
-            ghostty.open_tab("x", ["cd ~"])
-        answers["reached"] = ""  # the app that answers has no terminal: not proof
-        with self.assertRaisesRegex(RuntimeError, "2 Ghostty apps"):
-            ghostty.focus("p1")
-        answers["reached"] = ghostty.FS.join(["p2", "p1"])
-        ghostty._check_route()
-        self.assertEqual(ghostty._route, {"checked": True})
+        made = ghostty.open_tab("x", ["cd ~", "cd /tmp"])
+        self.assertEqual(made, {"window": "w1", "tab": "t1", "terminals": ["p1", "p2"]})
+        self.assertEqual(ghostty.add_panes(["p1", "p2"], ["cd /"]), {"terminals": ["p1", "p2"]})
+        ghostty.focus("p1")
+        self.assertEqual(calls, [("100", "tab", "", "x", "cd ~", "1", "right", "cd /tmp"),
+                                 ("100", "add", "", "", "p2", "1", "right", "cd /"), ("100", "p1")])
 
 
 class Processes(unittest.TestCase):
@@ -186,8 +186,10 @@ class Processes(unittest.TestCase):
             write(700, B, "Wed Dec 15 09:00:00 2026")   # process ID reused after a restart
             write(500, C, "Wed Dec  6 01:00:00 2026")   # process ID now runs another program
             write(999, C, "Wed Dec 16 01:00:00 2026")   # process is gone
+            write(960, D, "Wed Dec 16 01:00:00 2026")   # desktop app: its path has spaces
             live = agents.live_claude(procs, folder)
-        self.assertEqual([item["id"] for item in live], [A])
+        self.assertEqual([item["id"] for item in live], [A, D])
+        self.assertEqual([item["resume"] for item in live], ["one", ""])
         self.assertEqual(live[0]["tty"], "ttys001")
         self.assertEqual(live[0]["flags"], ["--dangerously-skip-permissions", "--chrome"])
 
@@ -287,6 +289,31 @@ class LiveState(unittest.TestCase):
         self.assertEqual(tabs[3]["name"], "")
         self.assertEqual(len(warnings), 1)
 
+    def test_session_with_no_transcript_is_saved_as_a_new_session(self):
+        live = live_fixture()
+        tabs, _ = rwm.tabs_from_live(live, lambda session_id: "/repo", lambda session_id: False)
+        self.assertEqual(tabs[0]["panes"][0]["line"], "cd /repo && claude --dangerously-skip-permissions")
+        self.assertIn("-c /repo 'claude --dangerously-skip-permissions; exec", tabs[2]["panes"][0]["line"])
+        tabs = rwm.parse_workspace(rwm.format_workspace(tabs[:1]))
+        self.assertEqual([row["state"] for row in rwm.plan_open(tabs, live, FakeSaved([]))], ["running", "running"])
+        # A session that has a transcript is not taken for the new one.
+        states = [row["state"] for row in rwm.plan_open(tabs, live, FakeSaved([{"id": A, "name": "", "folder": ""}]))]
+        self.assertEqual(states, ["launch", "running"])
+
+    def test_session_with_no_transcript_keeps_the_session_it_was_started_with(self):
+        live = live_fixture()
+        live["claude"][A][0]["resume"] = "weekly plan"  # started with: claude -r weekly plan
+        tabs, warnings = rwm.tabs_from_live(live, lambda session_id: "/repo", lambda session_id: session_id != A)
+        self.assertEqual(tabs[0]["panes"][0]["line"],
+                         "cd /repo && claude -r 'weekly plan' --dangerously-skip-permissions")
+        self.assertIn("resumes 'weekly plan'", warnings[0])
+        tabs = rwm.parse_workspace(rwm.format_workspace(tabs[:1]))
+        named = FakeSaved([{"id": B, "name": "weekly plan", "folder": "/repo"}])
+        self.assertEqual([row["state"] for row in rwm.plan_open(tabs, live, named)], ["running", "running"])
+        self.assertEqual(agents.resume_ref("claude --chrome --resume weekly plan --model opus"), "weekly plan")
+        self.assertEqual(agents.resume_ref("claude --resume=%s" % A), A)
+        self.assertEqual(agents.resume_ref("claude --chrome"), "")
+
     def test_open_after_save_starts_nothing(self):
         live = live_fixture()
         tabs, _ = rwm.tabs_from_live(live, lambda session_id: "/repo")
@@ -299,20 +326,59 @@ class SavedWorkspaces(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        for target, name, value in ((rwm, "HOME_DIR", self.tmp.name), (rwm, "gather", live_fixture),
-                                    (rwm.Saved, "folder", lambda self, session_id: "/repo")):
+        self.home = os.path.join(self.tmp.name, "rwm")
+        self.trash = os.path.join(self.tmp.name, "Trash")
+        os.makedirs(self.trash)
+        for target, name, value in ((rwm, "HOME_DIR", self.home), (rwm, "TRASH", self.trash),
+                                    (rwm, "gather", live_fixture),
+                                    (rwm.Saved, "folder", lambda self, session_id: "/repo"),
+                                    (rwm.Saved, "exists", lambda self, session_id: session_id != C)):
             patch = mock.patch.object(target, name, value)
             patch.start()
             self.addCleanup(patch.stop)
 
+    def test_save_stops_when_it_would_drop_a_session_that_runs(self):
+        job, ended = D, "99999999-0000-4000-8000-000000000009"
+        # The user closed 12 panes and one session ended: a much smaller layout is saved.
+        self.edit("closed:\n" + "cd ~\n" * 12 + "cd ~ && claude -r %s\n" % ended)
+        self.assertIn("saved 4 tabs, 5 panes", self.rwm("save"))
+        # The saved workspace has a background job and a tmux session that run now,
+        # and the layout that rwm reads has neither.
+        old = "old:\ncd ~ && claude -r %s\ncd ~ && claude -r %s\ntmux attach -t '=hidden'\n" % (job, ended)
+        self.edit(old)
+        with self.assertRaisesRegex(SystemExit, "not saved: these sessions of workspace main run now, but "
+                                                "they are not in the 4 tabs that rwm reads: job, tmux hidden"):
+            self.rwm("save")
+        self.assertEqual(rwm.read_workspace("main"), old)
+        self.assertIn("cd /repo && claude -r", self.rwm("save", "--dry-run"))
+        self.assertIn("saved 4 tabs, 5 panes", self.rwm("save", "--force"))
+        self.assertEqual(rwm.read_workspace("main-2026-12-03b"), old)
+
+    def test_remove(self):
+        self.rwm("save")
+        self.edit("first:\ncd ~\n")
+        self.rwm("save")
+        self.rwm("remove", "main-2026-12-03a", "main")  # main needs approval
+        self.assertEqual((self.code, os.listdir(self.trash)), (3, []))
+        self.assertIn("removed earlier version main-2026-12-03a: moved to the Trash",
+                      self.rwm("remove", "main-2026-12-03a"))
+        self.assertEqual(os.listdir(self.trash), ["main-2026-12-03a.txt"])
+        self.assertEqual(os.listdir(os.path.join(self.home, "history")), [])
+        with self.assertRaisesRegex(SystemExit, "nothing removed: no workspace or earlier version"):
+            self.rwm("remove", "main", "../main", "--yes")
+        self.assertIn("removed workspace main", self.rwm("remove", "main", "--yes"))
+        self.assertEqual(sorted(os.listdir(self.trash)), ["main-2026-12-03a.txt", "main.txt"])
+        self.assertIn("no saved workspace", self.rwm("list"))
+
     def rwm(self, *args):
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-            rwm.main(list(args))
+            self.code = rwm.main(list(args))
         return out.getvalue()
 
     def edit(self, text):
         path = rwm.workspace_path("main")
+        os.makedirs(self.home, exist_ok=True)
         with open(path, "w") as handle:
             handle.write(text)
         saved = time.mktime((2026, 12, 3, 9, 5, 0, 0, 0, -1))
